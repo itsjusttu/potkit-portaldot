@@ -219,6 +219,25 @@ $("deployKit").onclick = guard("Deploy PotKit v2.1 (10 min)", async () => {
     log(`PotKit v2.1 code: ${((code?.length ?? 2) - 2) / 2} bytes, grace ${grace} s, ${same ? '<span class="chip ok">matches the 10-minute build</span>' : '<span class="chip bad">does not match</span>'} · open the app on it: <a href="http://localhost:8080/app?kit=${k}" target="_blank" rel="noopener">localhost:8080/app?kit=${k.slice(0, 8)}…</a>`);
   }
 });
+$("deployKit30").onclick = guard("Deploy PotKit v2.1 (30 days)", async () => {
+  const b = built as unknown as { PotKitRuntime: Hex };
+  const r = await send("Deploy PotKit v2.1, mainnet build (30-day grace), deposit measurement", { data: PotKit.bytecode });
+  if (r?.status === "success" && r.contractAddress) {
+    const k = getAddress(r.contractAddress);
+    const code = await pc.getCode({ address: k });
+    const same = code?.toLowerCase() === b.PotKitRuntime.toLowerCase();
+    setSaved("kit", k);
+    const grace = code ? Number.parseInt(code.slice(-8), 16) : 0;
+    log(`PotKit v2.1 code: ${((code?.length ?? 2) - 2) / 2} bytes, grace ${grace} s, ${same ? '<span class="chip ok">matches the 30-day (mainnet) build</span>' : '<span class="chip bad">does not match</span>'} · open the app on it: <a href="http://localhost:8080/app?kit=${k}" target="_blank" rel="noopener">localhost:8080/app?kit=${k.slice(0, 8)}…</a>`);
+  }
+});
+// Deposit measurement (9 Dec): the same first mint as the 27 Nov v2.1 run (tx 0xc2f5…56dfc: mint(A, 2, "v21 test")),
+// on the 30-day kit deployed for it. Fixed address on purpose: it must never hit any other kit.
+const MEASURE_KIT = "0x445bdee678e1ffb67e853e079c4658175067bb37" as Address;
+$("mintMeasure").onclick = guard("Mint on the measurement kit", async () => {
+  const { from } = await ready();
+  await send(`Mint receipt, measurement kit ${MEASURE_KIT.slice(0, 8)}… (kind 2, note "v21 test")`, { to: MEASURE_KIT, data: enc("mint", [from, 2, "v21 test"]) });
+});
 $("deploy").onclick = guard("Deploy TinyReceiver", async () => {
   const r = await send("Deploy TinyReceiver", { data: tiny.initcode as Hex });
   if (r?.status === "success" && r.contractAddress) {

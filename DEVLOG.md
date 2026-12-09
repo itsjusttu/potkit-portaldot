@@ -363,6 +363,41 @@ Fixed on 28 Nov after the run, as decided by the author (no contract bytecode ch
 - Issue 5: left as it is.
 - Tests: 96 pass (93 before); typecheck and build pass.
 
+## Deposit cut measurement (Dec 9)
+
+Portaldot announced on 9 Dec that the testnet deployment deposits were cut to 20% of the previous level, and asked for feedback before the change goes to mainnet. Goal: measure PotKit's real deposits after the cut, with code the chain had not seen. Branch `v2-fixes`; no change to the app, its configured contract address or any production config. The author signed both transactions in MetaMask from the helper page (`scripts/testnet/`); no private key was read or used. Wallet A `0xd1af…35bfb`.
+
+**Why a fresh code hash.** The chain stores code once per code hash, and a deploy of code that is already stored is charged only the base deposit (on 26 Nov an identical v2 deploy was estimated at 90.80 tPOT, against about 363–365 for the new v2.1 code). So the mainnet build (30-day grace, 4,381 bytes of runtime; it differs from the 10-minute testnet build only in the 4 bytes of the grace constant) was deployed, because its hash was not on chain. How that was checked: the code hash is `keccak256(runtime)` (calibrated on the already deployed 10-minute build: present in `Revive.CodeInfoOf` and `PristineCode` under that key; the initcode hash is not stored). The 30-day runtime hash `0x864fd9d63ac29b8e1ebbe5eb96358b239f78ef0247691ce9ace6137aff0f0ca1` was absent from all 285 entries at block 817,932 and absent at block 818,003, the block before the deploy; at block 818,004 it was present.
+
+**How it was measured.** From the Substrate side of each transaction (`System.events` of its block, the extrinsic found by hashing its `ethTransact` payload): `Balances.Held` by reason (`CodeUploadDepositReserve`, `StorageDepositReserve`), `Balances.Released`, and `TransactionPayment.TransactionFeePaid` for the gas fee. 1 native unit = 10,000 wei (`NativeToEthRatio`). Each total equals `gasUsed × gasPrice` of the EVM receipt and the drop in A's EVM balance in that block, to the microunit; the same script reproduces the old 27 Nov figures from their blocks (the chain was still serving them). Estimates were not used for the results.
+
+| | Old (27 Nov) | New (9 Dec) | New / old |
+|---|---:|---:|---:|
+| Chain constant `DepositPerByte` (native units; tPOT per byte) | 6.0e12 (0.060) | 1.2e12 (0.012) | 0.200 |
+| Chain constant `DepositPerItem` (native units; tPOT per item) | 15e12 (0.150) | 3.0e12 (0.030) | 0.200 |
+| **Deploy**, 4,381 bytes: code deposit (`CodeUploadDepositReserve`) | 267.0600 | 53.4120 | 0.2000 |
+| Deploy: contract storage deposit (`StorageDepositReserve`) | 91.6095 | 18.3231 | 0.2000 |
+| Deploy: deposits together | 358.6695 | 71.7351 | 0.2000 |
+| Deploy: gas fee (`TransactionFeePaid`) | 0.4502 | 0.4502 | 1.000 |
+| **Deploy: total charged** | **359.1197** | **72.1853** | **0.2010** |
+| **Mint #1** (`mint(A, 2, "v21 test")`): storage deposit | 7.6830 | 1.5390 | 0.2003 |
+| Mint: gas fee | 0.0281 | 0.0281 | 1.000 |
+| **Mint: total charged** | **7.7111** | **1.5671** | **0.2032** |
+
+All figures in tPOT. Old rows: deploy block 656061 (gas price 9,700 wei) and mint block 656106 (9,695 wei), both 27 Nov, 10-minute build; the mint went to a fresh kit as its first mint. New rows: the 30-day build.
+
+| Step | Time (UTC) | Block | Hash |
+|---|---|---|---|
+| Deploy, 30-day build, contract `0x445bdee678e1ffb67e853e079c4658175067bb37` | 2026-12-09 06:53:06 | 818004 | `0x9d054339fda9556ee797574f0de7f63797ba7714509d0d290ede15f4715bfe76` |
+| Mint receipt #1, note `v21 test`, kind 2, on that contract | 2026-12-09 07:05:30 | 818127 | `0xf548e5a8391b95aa1610628b7f4794c39a82c3fae3981b9ab84d1fea5a611a79` |
+
+- Deploy: success; `eth_getCode` at the new address equals the 4,381-byte 30-day runtime (ends `00278d00`). Gas price 6,470 wei (9,700 on 27 Nov); the gas fee in tPOT is unchanged, so it was not cut. A's balance 188.3476 → 116.1623. `eth_estimateGas` before signing said 73.31, slightly above the 72.19 charged; for the 10-minute build, whose hash exists, it said 19.07 (base deposit only), which was not deployed.
+- Mint: success, ERC-721 `Transfer` 0 → A. The calldata is byte-for-byte the old mint's. Estimate 1.59, charged 1.5671. A's balance 116.1623 → 114.5952.
+- **Result: both the code/deploy deposit and the runtime storage deposit were cut, by the same factor.** The deposit part scaled by exactly 0.2000 for the deploy. For the mint it is 0.2003: 7.683 = 7.680 + 0.003 and 1.539 = 1.536 + 0.003, i.e. 7.680 scaled by 0.2 plus a 0.003 tPOT part that did not change; I did not find out what that part is. If the mint writes two 32-byte slots (the 27 Nov log read it that way; storage writes were not decoded again), a new slot costs about 0.77 tPOT now against about 3.84, i.e. 64 bytes × the per-byte constant. The per-slot figure is derived from that assumption; the totals are measured. The per-byte constant in the old column is read from the chain constants at the old blocks; the README's 0.079 tPOT per byte is a total divided by size and is not the constant.
+- Not measured: refunds (clearing a slot) after the cut, other call types, and mainnet.
+- Hard-coded cost figures that describe the earlier deposit level (listed on 9 Dec, not changed): `src/Landing.tsx:187` (327 tPOT to deploy, down from 1,386); `src/docs/Docs.tsx:186` (0.079 per byte, 3.9 per slot, 1,386) and `:187` (≈ 330 deploy, ≈ 50 demo); `src/lib/chain.ts:378` (~4 tPOT settle deposit in an error message) and the comment at `:100`; `README.md` lines 186, 188, 196, 212, 213, 246–247, 252–261, 268–271, 309–312; `submission/DORAHACKS.md` lines 9, 87, 92–100, 162, 164; `submission/PITCH_DECK_OUTLINE.md` lines 13, 30, 37; `submission/deck/deck.html` lines 184, 258 (and presumably `PotKit-pitch-deck.pdf`, binary, not checked); test tooling `scripts/testnet/index.html` (about 365 for the 10-minute deploy, about 22 for TinyReceiver). `src/Help.tsx` and `src/docs/helpData.ts` have none. Line numbers are as of commit `33a17a3` plus this change. Whether the deposit level on mainnet will match is not known.
+- Tooling: the helper page `scripts/testnet/` got two test-only buttons: deploy of the 30-day (mainnet) build, and the fixed first mint on the measurement contract (hard-coded address, cannot hit another kit). The measurement script (Substrate events by block) is not in the repo.
+
 ## How the work is checked
 
 - `npm test` compiles the contracts and runs the suite in `test/` (contract behaviour on a local Ganache chain, faucet logic, network switching, transaction errors, settle and trade input checks, receipt history, dashboard figures).

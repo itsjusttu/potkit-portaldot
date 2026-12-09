@@ -70,6 +70,10 @@
     <h2>0 · Deploy PotKit v2.1, testnet build (10-minute grace period)</h2>
     <p class="muted">The app's Deploy button deploys the mainnet build (30-day grace period). This deploys the testnet build from <code>npm run compile</code>, which differs from it only in the 4 bytes of the grace constant, so both sides of the grace period can be tested within minutes. Estimated about 365 tPOT (new code: the full storage deposit). After it confirms, the PotKit field is filled and the log has a link that opens the app on this kit.</p>
     <button id="deployKit" class="primary">Deploy PotKit v2.1 (10 min)</button>
+    <p class="muted" style="margin-top:14px"><b>Deposit measurement (9 Dec).</b> The same page can deploy the <b>mainnet build (30-day grace period)</b>, the bytes the app's Deploy button sends, to measure the deploy deposit after Portaldot's deposit cut. Its code hash (<code>keccak256</code> of the 4,381-byte runtime) was absent from <code>Revive.CodeInfoOf</code> on the testnet at block 817,932, so the full code deposit is charged. Test deployment only: nothing in the app or its configuration changes.</p>
+    <button id="deployKit30">Deploy PotKit v2.1 (30 days, mainnet build)</button>
+    <p class="muted" style="margin-top:14px">Then the same first mint as the 27 Nov run, on the measurement kit <code>0x445bdee6…bb37</code> only: <code>mint(connected wallet, kind 2, "v21 test")</code>, so it writes the same storage slots as the old mint (7.683 tPOT deposit then). Test only.</p>
+    <button id="mintMeasure">Mint receipt #1 on the measurement kit (note "v21 test")</button>
   </section>
 
   <section>
