@@ -68,7 +68,7 @@
 
   <section>
     <h2>0 · Deploy PotKit v2.1, testnet build (10-minute grace period)</h2>
-    <p class="muted">The app's Deploy button deploys the mainnet build (30-day grace period). This deploys the testnet build from <code>npm run compile</code>, which differs from it only in the 4 bytes of the grace constant, so both sides of the grace period can be tested within minutes. Estimated about 365 tPOT (new code: the full storage deposit). After it confirms, the PotKit field is filled and the log has a link that opens the app on this kit.</p>
+    <p class="muted">The app's Deploy button deploys the mainnet build (30-day grace period). This deploys the testnet build from <code>npm run compile</code>, which differs from it only in the 4 bytes of the grace constant, so both sides of the grace period can be tested within minutes. Estimated about 19 tPOT since the 9 Dec 2026 deposit cut: this 10-minute build has been on the chain since 27 Nov, and code the chain already stores is charged only the contract's own deposit. It was about 365 tPOT at the old deposit level, when the code was new. After it confirms, the PotKit field is filled and the log has a link that opens the app on this kit.</p>
     <button id="deployKit" class="primary">Deploy PotKit v2.1 (10 min)</button>
     <p class="muted" style="margin-top:14px"><b>Deposit measurement (9 Dec).</b> The same page can deploy the <b>mainnet build (30-day grace period)</b>, the bytes the app's Deploy button sends, to measure the deploy deposit after Portaldot's deposit cut. Its code hash (<code>keccak256</code> of the 4,381-byte runtime) was absent from <code>Revive.CodeInfoOf</code> on the testnet at block 817,932, so the full code deposit is charged. Test deployment only: nothing in the app or its configuration changes.</p>
     <button id="deployKit30">Deploy PotKit v2.1 (30 days, mainnet build)</button>
@@ -78,7 +78,7 @@
 
   <section>
     <h2>1 · Deploy TinyReceiver</h2>
-    <p class="muted">73-byte Yul contract (<code>scripts/testnet/TinyReceiver.yul</code>). It refuses every plain tPOT transfer, so a PotKit payout to it fails and is credited; only its deployer can make it call PotKit (used for <code>withdraw</code>). Estimated about 22 tPOT, mostly storage deposit.</p>
+    <p class="muted">73-byte Yul contract (<code>scripts/testnet/TinyReceiver.yul</code>). It refuses every plain tPOT transfer, so a PotKit payout to it fails and is credited; only its deployer can make it call PotKit (used for <code>withdraw</code>). Estimated about 22 tPOT at the old deposit level (21.41 was charged on 26 Nov); since the 9 Dec cut about a fifth of the deposit part, not measured.</p>
     <button id="deploy" class="primary">Deploy TinyReceiver</button>
   </section>
 

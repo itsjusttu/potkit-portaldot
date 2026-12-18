@@ -11,8 +11,10 @@ import { NETWORK as NET } from "./lib/network";
 
 const STEPS: [string, string, [string, string]?][] = [
   ["Install an EVM wallet", "MetaMask, Rabby, OKX and other EVM wallets work. Explore and Verify need no wallet at all."],
-  ["Switch to Portaldot V3", `The app offers a one-click switch to the V3 testnet (chain ${NET.id}, gas token ${NET.symbol}).`],
-  ["Get test tokens", "Test tokens come from the Portaldot team; the PotKit faucet is closed. Gas is paid by your mapped account, and the V3 testnet guide shows how to map yours.", ["Open the testnet guide", L.guide]],
+  ["Switch to Portaldot V3", `The app offers a one-click switch to ${NET.name} (chain ${NET.id}, gas token ${NET.symbol}).`],
+  NET.key === "testnet"
+    ? ["Get test tokens", "Test tokens come from the Portaldot team; the PotKit faucet is closed. Gas is paid by your mapped account, and the V3 testnet guide shows how to map yours.", ["Open the testnet guide", L.guide]]
+    : [`Get ${NET.token} for gas`, `Gas is paid in ${NET.token} by your mapped account, not the 0x address. Check Portaldot's current instructions for mapping an account before you send any funds.`],
 ];
 const TOPICS = ["wallet", "invoice", "shares", "settlement", "overdue", "fee"];
 
@@ -113,7 +115,7 @@ export function Help() {
           <div className="lp-rv">
             <p className="lp-eyebrow">Network details</p>
             <h2>Everything your wallet asks for</h2>
-            <p className="lp-lead">PotKit runs on the Portaldot V3 testnet. The app adds the network for you; these are the values if you want to enter them by hand.</p>
+            <p className="lp-lead">PotKit runs on {NET.name}. The app adds the network for you; these are the values if you want to enter them by hand.</p>
           </div>
           <dl className="hp-dl lp-rv">
             {NETWORK.map(([k, v, href]) => <div key={k}><dt>{k}</dt><dd className="num">{href ? <a href={href} {...ext}>{v}</a> : v}</dd></div>)}

@@ -8,7 +8,18 @@ PotKit turns a real-world receipt (an invoice, a content right, a piece of equip
 **ERC-721**, locks it, and issues a fixed supply of **ERC-20 shares** against it.
 The NFT is held by the contract while shares are outstanding. Shares provide a claim on a pro-rata payout **only if the receipt is settled in native tPOT**; an NFT alone does not verify an off-chain invoice. A public board reads contract state without a wallet.
 
-The deployed version uses **one contract, `PotKit`** (hand-written Yul): receipt NFT, vault, settlement pool and share market. Each share token is an 82-byte forwarder whose ERC-20 balances live in PotKit.
+PotKit is **one contract** (hand-written Yul): receipt NFT, vault, settlement pool and share market. Each share token is an 82-byte forwarder whose ERC-20 balances live in PotKit.
+
+**Which version is where.** The contract in this repository is **v2.1** (see [Versions](#versions)). The shared testnet kit behind the live app and the judge link, `0x3c26351ad8b9dc7bb4f837c5b921879c35e20fb7`, is the original **v1** deployment of 19 Oct 2026; no v2.1 kit is behind the live app yet. v2.1 was deployed and exercised on the Portaldot testnet on 26–28 Nov and measured again on 9 Dec (see [Later testnet runs](#later-testnet-runs)). Nothing is deployed to Portaldot **mainnet** (see [Networks](#networks)). The app reads the version of the kit it is pointed at and shows the matching buttons, so it works with both.
+
+## Versions
+| Version | What changes | Status |
+|---|---|---|
+| v1 | One Yul contract (3,910 bytes): `settle` takes at least the face value, any holder `claim`s, the NFT can be redeemed by a holder of every share | Deployed on the testnet 19 Oct 2026 (`0x3c26…0fb7`), behind the live app |
+| v2 | `settle` takes exactly the face value (`underpaid` / `overpaid`); only the depositor can `redeem`; `claimFor(id, holder)` pays a holder out (to the holder); a listing closed after settlement pays the seller; a payout whose transfer fails is credited and taken with `withdraw(to)`; shares and receipts cannot be sent to the PotKit address; `MinterSet` event (4,234 bytes) | Tested on the testnet on 26 Nov 2026 (16 transactions) |
+| v2.1 | v2 plus a **30-day grace period** after settlement: paying out someone else's shares (`claimFor` for another holder) or closing someone else's listing is only for the receipt's depositor, and only once it is over; holders and sellers can always act for themselves. A seller closing their own listing clears its storage slots (deposit back to the seller) (4,381 bytes) | Tested on the testnet 27–28 Nov 2026 with a 10-minute grace build; the 30-day build was deployed on the testnet on 9 Dec 2026 to measure costs. **This repository** |
+
+**Why a grace period.** On Portaldot the wallet that signs the transaction clearing a storage slot receives its refundable deposit. In v2 anyone could call `claimFor` and collect a holder's refund, which was worth far more than a small payout. In v2.1 only the holder (and the seller, for their own listing) can act during the first 30 days after settlement, so they get their own refund; afterwards the depositor can pay out holders who stayed silent. The payout itself always goes to the holder. The grace period is a constant in the code (no admin).
 
 ## Judge quick start
 Steps 1–3 need no wallet and no test tokens.
@@ -28,9 +39,10 @@ Steps 1–3 need no wallet and no test tokens.
 ## How it works
 1. **Mint:** The deployer (issuer) or an issuer-approved minter creates an ERC-721 receipt with a type and note. No invoice document or debtor signature is checked by the contract.
 2. **Lock:** The NFT owner calls `fractionalize(id, units, faceValue, dueDate)`. PotKit holds the NFT, fixes the terms for this lock cycle, and issues all fixed-supply shares to the depositor. The due date is optional.
-3. **Trade:** Holders can transfer shares or escrow them in fixed-price tPOT listings; buyers pay the seller directly when purchasing. A listing can be cancelled by its seller to return unsold shares.
-4. **Settle:** Anyone can pay at least the face value in native tPOT once. That amount enters the payout pool, and further listings and buys are blocked. No one is compelled to make this payment.
-5. **Claim:** Each wallet holding shares calls `claim` to burn its entire balance and receive its pro-rata tPOT. Sellers must cancel any remaining listings to recover escrowed shares before they can claim those shares. After all claims, the depositor may redeem the paid NFT. Before settlement, a holder of *all* outstanding shares may instead redeem the NFT, burning those shares.
+3. **Trade:** Holders can transfer shares or escrow them in fixed-price tPOT listings; buyers pay the seller directly when purchasing. Before settlement a listing can be cancelled by its seller to return the unsold shares (and its storage deposit).
+4. **Settle:** Anyone can pay **exactly** the face value in native tPOT, once (less reverts `underpaid`, more `overpaid`). That amount enters the payout pool, the settlement time is stored (it starts the 30-day grace period), and further listings and buys are blocked. No one is compelled to make this payment.
+5. **Claim:** Each wallet holding shares calls `claim` at any time after settlement to burn its entire balance and receive its pro-rata tPOT. A seller with an open listing closes it with `cancel`: after settlement that burns the escrowed shares and pays them out to the **seller**. After the 30-day grace period the depositor can pay out holders who have not claimed (`claimFor`) and close other sellers' listings; the payout always goes to the holder or the seller. If a payout transfer fails (a contract that refuses tPOT), the amount is credited to that address and taken with `withdraw(to)`.
+6. **Redeem:** Only the depositor can take the NFT back: before settlement while holding every share (burning them), after settlement once every share has been paid out.
 
 ## Architecture
 ```mermaid
@@ -78,20 +90,22 @@ sequenceDiagram
 | Who can attest receipts? | Issuer + issuer-approved minters; anyone can hold, trade and fractionalize what they own |
 | Can supply be inflated? | No. Supply is fixed at lock time; no mint function exists for shares |
 | Nonexistent ids | `ownerOf` / `tokenURI` revert |
-| Do shares have real value? | `settle` takes native tPOT ≥ face value into the pool; `claim` pays `amount × shares / supply` (cumulative rounding, the pool empties exactly) |
-| Settlement griefing | Terms are fixed in the same transaction as the lock; anyone may pay, but only ≥ face value, and only once |
-| Exits after pay | Settling twice reverts; redeem is blocked until every share is claimed, then only the depositor can take the paid receipt back |
+| Do shares have real value? | `settle` takes exactly the face value in native tPOT into the pool; `claim` pays `amount × shares / supply` (cumulative rounding, the pool empties exactly) |
+| Settlement griefing | Terms are fixed in the same transaction as the lock; anyone may pay, but only exactly the face value, and only once |
+| Exits after pay | Settling twice reverts; redeem is blocked until every share is paid out, then only the depositor can take the paid receipt back (before settlement also only the depositor, holding every share) |
+| Silent holders and deposit refunds | For 30 days after settlement only a holder can claim for themselves (and a seller close their own listing), so they get their own storage-deposit refund; after that the depositor can pay them out, to the holder |
+| A payee that refuses tPOT | The payout is credited to that address inside PotKit instead of reverting, so it cannot block the other holders; `withdraw(to)` takes it |
 | Reentrancy | Checks-effects-interactions everywhere: state is written before any tPOT is sent, and the payment is the last call |
 | Spoofed tokens/events | Only `PotKit`-created share tokens are accepted (`token → receipt` mapping); share events are emitted by the token address itself |
-| Secondary market | Escrowed fixed-price listings, partial buys, cost rounds up, exact `msg.value`, seller paid directly, closed after settlement |
+| Secondary market | Escrowed fixed-price listings, partial buys, cost rounds up, exact `msg.value`, seller paid directly; after settlement a listing is closed (escrowed shares burned, payout to the seller) |
 | Invoice status | Pending / Due soon (≤ 3 days) / Overdue / Settled, derived by `Lens` from on-chain due date + settlement |
 | Frontend state | Everything comes from the chain (`Lens` run inside `eth_call`): shareable "judge link", no database |
 | Reproducible builds | `scripts/compile.mjs` with pinned `solc@0.8.28` (Yul + Solidity), optimizer runs = 1, EVM `paris` (no PUSH0), no metadata |
 
 ## Share ownership & repayment
-A share is a fixed-fraction claim on the **native tPOT settlement pool for this locked receipt**. It is not legal ownership of the underlying invoice, a debtor signature, or a guaranteed investment return. At lock time, `units × 10¹⁸` ERC-20 share units are issued to the depositor; the supply cannot be increased for that lock cycle. Shares can be transferred or traded before settlement. The NFT remains in PotKit while shares are outstanding, so a holder of every outstanding share can redeem before settlement.
+A share is a fixed-fraction claim on the **native tPOT settlement pool for this locked receipt**. It is not legal ownership of the underlying invoice, a debtor signature, or a guaranteed investment return. At lock time, `units × 10¹⁸` ERC-20 share units are issued to the depositor; the supply cannot be increased for that lock cycle. Shares can be transferred or traded before settlement. The NFT remains in PotKit while shares are outstanding; before settlement the depositor, if it holds every outstanding share, can redeem it, burning them.
 
-Anyone can call `settle(id)` with at least the face value. The entire payment, including any overpayment, becomes the pool. Settlement closes listing and buying. Each holder claims once; `claim` burns all shares held by that caller and pays the pro-rata amount using cumulative rounding. A seller must cancel an open listing first so its escrowed shares return to a wallet. After every share is claimed, only the original depositor can redeem the paid receipt NFT.
+Anyone can call `settle(id)` with **exactly** the face value (`underpaid` below it, `overpaid` above it). The whole payment becomes the pool and the block time is stored with it. Settlement closes listing and buying. Each holder claims at any time; `claim` burns all shares held by that caller and pays the pro-rata amount using cumulative rounding. A seller with an open listing closes it with `cancel`, which after settlement burns the escrowed shares and pays them to the seller. For 30 days after settlement nobody else can claim for a holder or close a seller's listing; after that the depositor can (`claimFor`, `cancel`), and the payout still goes to the holder or seller. A payout whose transfer fails is credited to its recipient and taken with `withdraw(to)`. After every share is paid out, only the original depositor can redeem the paid receipt NFT.
 
 ## Default / overdue handling
 The optional due date is used only by `Lens.statuses`: an unpaid locked receipt becomes **Overdue** after that timestamp. This is a read-only status derived from the current block time; no keeper or contract transition runs at the due date. There is currently no default procedure, penalty, collateral liquidation, forced repayment, recovery waterfall, or automatic investor compensation. A late `settle` is still accepted at any time, and holders cannot claim until settlement. Default handling is a roadmap item rather than a shipped feature.
@@ -103,13 +117,32 @@ The optional due date is used only by `Lens.statuses`: an unpaid locked receipt 
 - Minting is permissioned: only the issuer and approved minters can mint (`not minter` otherwise). Holding, trading, settling and claiming are open to everyone. The issuer approves a minter with `setMinter` (see `scripts/set-minter.mjs`).
 - The contract does not look at the due date when someone buys, so it still accepts a purchase on an overdue, unpaid invoice. The app hides the Buy button for overdue listings as a product rule.
 - The RPC can discard old block state/log ranges. The app estimates event timestamps from the latest block at roughly six seconds per block and labels those times approximate; block numbers and transaction hashes remain the evidence.
-- Open listings are not automatically cancelled at settlement. Sellers must cancel them before claiming, and the depositor cannot redeem until all shares have been claimed.
+- Open listings are not automatically closed at settlement. The seller closes them (the escrowed shares are paid out to the seller), or the depositor does after the grace period, and the depositor cannot redeem until every share has been paid out. A holder who never claims delays redeem by at most the 30-day grace period plus the time the depositor takes to pay them out.
+- The depositor, after the grace period, receives the storage-deposit refunds of the share slots it clears when paying out silent holders (a rule of the chain). The holders' payouts are not reduced.
 
 ## Portaldot integration
-PotKit is deployed to Portaldot V3 EVM testnet, chain ID **420420777**, using the public RPC `https://test-evm-rpc-v3.portaldot.dev`. The deployed kit address is `0x3c26351ad8b9dc7bb4f837c5b921879c35e20fb7`. The app reads the kit and the never-deployed Lens through `eth_call`; writes use the wallet on the same network. Portaldot's EVM address maps to a Substrate gas account: use the [node console](https://node-console.portaldot.dev/) → Developer → Runtime calls → `reviveApi` → `accountId` to find it, then fund that mapped account with **tPOTv3**. Transaction proof links use the [Portaldot node console explorer](https://node-console.portaldot.dev/?rpc=wss%3A%2F%2Ftest-node-v3.portaldot.dev#/explorer).
+PotKit is deployed to Portaldot V3 EVM testnet, chain ID **420420777**, using the public RPC `https://test-evm-rpc-v3.portaldot.dev`. The kit behind the live app is the v1 deployment `0x3c26351ad8b9dc7bb4f837c5b921879c35e20fb7`. The app reads the kit and the never-deployed Lens through `eth_call`; writes use the wallet on the same network. Portaldot's EVM address maps to a Substrate gas account: use the [node console](https://node-console.portaldot.dev/) → Developer → Runtime calls → `reviveApi` → `accountId` to find it, then fund that mapped account with **tPOTv3**. Transaction proof links use the [Portaldot node console explorer](https://node-console.portaldot.dev/?rpc=wss%3A%2F%2Ftest-node-v3.portaldot.dev#/explorer).
+
+## Networks
+The network is read from **one table**, `src/lib/netconfig.js` (a `testnet` and a `mainnet` entry), by the app (`src/lib/network.ts`), the Vercel functions (`api/r.ts`, `api/faucet.ts`) and `scripts/set-minter.mjs`. `VITE_NETWORK` picks the entry (default `testnet`, so a build without it behaves exactly as before); `VITE_CHAIN_ID`, `VITE_CHAIN_NAME`, `VITE_NATIVE_SYMBOL`, `VITE_RPC_URL` and `VITE_TOKEN_SYMBOL` override single values (see `.env.example`). Amounts are shown with the entry's token symbol (`tPOT` on the testnet, `POT` on mainnet).
+
+| | Testnet (`testnet`) | Mainnet (`mainnet`) |
+|---|---|---|
+| Name | Portaldot V3 Testnet | Portaldot Mainnet (our label) |
+| EVM chain ID | 420420777 | **TODO**, not published yet |
+| EVM RPC | `https://test-evm-rpc-v3.portaldot.dev` | **TODO**, not published yet |
+| Substrate node | `wss://test-node-v3.portaldot.dev` | `wss://live-v3-node.portaldot.dev` (chain "PortaldotV3 Live", spec 3001, Revive pallet with `map_account`) |
+| Token | tPOT (wallets: tPOTv3) | POT (wallet symbol to be confirmed) |
+| Storage deposit | 0.012 per byte, 0.03 per item (after the 9 Dec 2026 cut) | 0.06 per byte, 0.15 per item (old level; the team says the 20% cut is coming) |
+| PotKit address | `0x3c26…0fb7` (v1, behind the live app) | **TODO**, nothing is deployed on mainnet |
+
+Choosing `VITE_NETWORK=mainnet` while the TODO values are missing makes the app (when it loads) and the functions (when called) stop with a message that lists what is missing, instead of silently using the testnet. `vite build` itself does not check it. The program checklist for a mainnet deploy is in [Mainnet checklist](#mainnet-checklist).
+
+### Mainnet checklist
+Not known yet, so not guessed: the EVM chain ID, a public EVM RPC URL, the wallet symbol for POT, whether the 20% deposit cut applies at launch, and an explorer that resolves EVM transaction hashes. Then: fill the `mainnet` entry in `src/lib/netconfig.js`, deploy from the app (**Issue → Deploy**), set `VITE_NETWORK=mainnet`, `VITE_KIT` and `VITE_FROM_BLOCK` for the build, and redeploy.
 
 ## Testnet evidence
-The recorded end-to-end testnet run for kit `0x3c26351ad8b9dc7bb4f837c5b921879c35e20fb7` on chain 420420777. Every hash below was re-checked against the public RPC with `eth_getTransactionReceipt` (status `0x1`, sent to the kit; the deploy receipt returns it as `contractAddress`); times are the block timestamps in UTC. The deployed code is 3,910 bytes.
+The recorded end-to-end testnet run for kit `0x3c26351ad8b9dc7bb4f837c5b921879c35e20fb7` on chain 420420777. Every hash below was re-checked against the public RPC with `eth_getTransactionReceipt` (status `0x1`, sent to the kit; the deploy receipt returns it as `contractAddress`); times are the block timestamps in UTC. The deployed code is 3,910 bytes. This is the **v1** kit; the later v2 and v2.1 runs are listed under [Later testnet runs](#later-testnet-runs).
 
 | Step | Block | Time (UTC) | Transaction hash |
 |---|---:|---|---|
@@ -124,6 +157,15 @@ The recorded end-to-end testnet run for kit `0x3c26351ad8b9dc7bb4f837c5b921879c3
 | Redeem paid receipt NFT | [97722](https://node-console.portaldot.dev/?rpc=wss%3A%2F%2Ftest-node-v3.portaldot.dev#/explorer/query/97722) | 2026-10-19 03:45:18 | [`0x8e4f7704cce8d0224116c855f5789a5ef18260714a9520eddb00ed4e0cdf1b89`](https://pindex.onrender.com/app/?q=0x8e4f7704cce8d0224116c855f5789a5ef18260714a9520eddb00ed4e0cdf1b89) |
 
 The node console explorer is Substrate-based: it opens **block numbers** but cannot resolve an EVM transaction hash, so each block above links to its console page. Each hash links to the community explorer [Pindex](https://pindex.onrender.com), which resolves EVM transaction hashes on the V3 testnet (checked for all nine on 2026-10-30: status, block and the kit as recipient); the hashes are also verified through the RPC. At first Pindex lacked part of this contract's history; after its author backfilled it, all 28 post-deploy transactions resolved (checked 2026-10-31). Its index trails the chain tip (about 1,300 blocks when checked), so very recent transactions can be missing for a while: the RPC stays the reference, and the app keeps linking block pages. The contract was deployed once (block 97421); the web frontend is a separate Vercel deployment that is rebuilt as the UI changes, so its deploy dates are not the contract's.
+
+### Later testnet runs
+Every row of these runs, with the block, hash and what each transaction changed, is in [DEVLOG.md](./DEVLOG.md); each hash was read back with `eth_getTransactionReceipt`.
+
+| Run | What it shows | Where |
+|---|---|---|
+| v2, 26 Nov 2026, blocks 636480–637403 | 16 transactions, all successful, plus 14 `eth_call` checks: exact settlement (±1 wei refused), depositor-only redeem, `claimFor`, a listing closed after settlement pays the seller, a payout to a contract that refuses tPOT is credited and taken with `withdraw`, the 1 tPOT pool paid out to the wei. Found that storage-deposit refunds go to whoever signs the clearing transaction, which led to the grace period | DEVLOG, *v2 on the testnet* |
+| v2.1 (10-minute grace build), 27–28 Nov 2026 | Both sides of the grace period: a stranger is refused, the depositor is refused during it and allowed after it, holders and sellers can always act for themselves; a seller closing their own listing gets the deposit back. Deploy at block 656061, contract `0xf9f626ef008eff5684fe3842dd2ed0a71ce9e743` | DEVLOG, *v2.1 on the testnet* |
+| Deposit cut measurement, 9 Dec 2026 | The 30-day build (the one in this repository) deployed at block 818004, contract `0x445bdee678e1ffb67e853e079c4658175067bb37`, tx `0x9d054339fda9556ee797574f0de7f63797ba7714509d0d290ede15f4715bfe76`; first mint at block 818127, tx `0xf548e5a8391b95aa1610628b7f4794c39a82c3fae3981b9ab84d1fea5a611a79`. Deploy 72.19 tPOT (359.12 before the cut), first mint 1.57 (7.71 before) | DEVLOG, *Deposit cut measurement* |
 
 ## Roadmap
 - Add an optional on-chain debtor acknowledge and dispute, richer issuer reputation, and invoice-document verification without pretending that on-chain metadata is proof.
@@ -141,7 +183,7 @@ The dApp lives at **`/app`**: a left sidebar on desktop with a wallet status blo
 Redeploy: `vercel --prod` from the project folder (keep the `.vercel/` folder that links it to the existing project, or run `vercel link` and pick `potkit`).
 
 **Receipt metadata:** `tokenURI(id)` returns `https://potkit.pro/api/r?id=N`. `api/r.ts` (which also adds an `image`) answers it by running `Lens.tokenJson` in an
-`eth_call` against the contract in `VITE_KIT` (override with `&kit=0x…`; RPC from `VITE_RPC_URL`). Set `VITE_KIT` on Vercel so the endpoint knows the deployment.
+`eth_call` against the contract in `VITE_KIT` (override with `&kit=0x…`; the network from `src/lib/netconfig.js`, see [Networks](#networks)). Set `VITE_KIT` on Vercel so the endpoint knows the deployment.
 
 **Optional `app.` subdomain:** if the hostname starts with `app.`, the dApp renders at `/` and "Back to site" points to the bare domain.
 1. Vercel → Project *potkit* → Settings → Domains → Add `app.yourdomain.com` (and `yourdomain.com` for the landing).
@@ -149,7 +191,7 @@ Redeploy: `vercel --prod` from the project folder (keep the `.vercel/` folder th
 3. Both domains use the same deployment; no code change needed. (`*.vercel.app` names can't take an `app.` prefix — use a custom domain.)
 
 ## Local UI testing with sample data
-`VITE_RPC_URL` overrides the RPC (default: public Portaldot V3 testnet). For a filled-in UI without testnet gas:
+`VITE_RPC_URL` overrides the RPC (default: the selected network's RPC, the public Portaldot V3 testnet). For a filled-in UI without testnet gas:
 ```bash
 npx ganache --chain.chainId 420420777 --wallet.deterministic   # terminal 1
 npm run compile && node scripts/seed-local.mjs        # deploys PotKit + sample receipts/listings/settlement, prints the address
@@ -162,7 +204,7 @@ VITE_RPC_URL=http://localhost:8545 npm run dev        # open /app?kit=0x… (imp
 Requires Node.js 20+.
 ```bash
 npm install
-npm test        # compiles the contracts, then runs the whole suite in test/ (84 tests as of 4 Nov 2026: PotKit on local Ganache, faucet, network switch, transaction errors, settle and trade input checks, receipt history, the event-scan window, share-amount display format, dashboard and issuer-record figures, the `set-minter` script)
+npm test        # compiles the contracts, then runs the whole suite in test/ (104 tests as of 18 Dec 2026: PotKit v2.1 on local Ganache, faucet, network switch, the network table, transaction errors, settle and trade input checks, receipt history, the event-scan window, share-amount display format, dashboard and issuer-record figures, the `set-minter` script)
 npm run dev     # open the URL Vite prints (http://localhost:8080 by default)
 npm run build   # type-check + production build into dist/
 ```
@@ -175,7 +217,7 @@ MetaMask → network selector → **Add network → Add a network manually**:
 | Network name | Portaldot V3 Testnet |
 | RPC URL | `https://test-evm-rpc-v3.portaldot.dev` |
 | Chain ID | `420420777` |
-| Currency symbol | `tPOTv3` (14 decimals) |
+| Currency symbol | `tPOTv3` (wallets need 18 decimals; the node's own unit has 14, the Ethereum RPC scales it) |
 
 (Or just press **Switch to Portaldot V3** in the app — it adds the network for you.)
 
@@ -183,9 +225,9 @@ MetaMask → network selector → **Add network → Add a network manually**:
 Portaldot gas is paid by the **mapped** Substrate account, not the 0x address directly.
 1. Open the [node console](https://node-console.portaldot.dev/) → Developer → Runtime calls → `reviveApi` → `accountId`, enter your 0x address to get the mapped account.
 2. Fund that mapped account with tPOTv3 (ask the Portaldot team on Discord, as the PotKit faucet is closed; see the [testnet guide](https://github.com/ItsCogumellum/portaldot-v3-testnet-guide)).
-3. A second wallet for the "buyer / debtor" role needs ~6 tPOT (buy + 1 tPOT face value + ~3.9 tPOT settle deposit + gas): send it from wallet A (a plain transfer to its 0x address credits its mapped account).
+3. A second wallet for the "buyer / debtor" role needs about 3 tPOT after the deposit cut (0.81 for the shares + 1 tPOT face value + about 0.8 for the settle deposit + gas; about 6 at the old deposit level, where a new slot costs about 3.9): send it from wallet A (a plain transfer to its 0x address credits its mapped account). The slot figure is an estimate, not measured after the cut.
 
-### 4. Deploy from the UI (one transaction, ≈327 tPOT)
+### 4. Deploy from the UI (one transaction: 72.19 tPOT measured on the testnet after the deposit cut, 359.12 before it)
 1. **Issue → Deploy** (one transaction). You are now the receipt issuer. There is no token or market to deploy: payments are native tPOT.
 2. **Copy judge link** — the URL carries the address (`/app?kit=0x…`). To bake it into a hosted build, put it in `.env`
    (`VITE_KIT`, plus `VITE_FROM_BLOCK` = deploy block, see `.env.example`) and rebuild. The old names `VITE_RECEIPT` / `VITE_VAULT` / `VITE_MARKET`
@@ -193,14 +235,14 @@ Portaldot gas is paid by the **mapped** Substrate account, not the 0x address di
    Vite bakes these at build time — on Vercel set them as Environment Variables and redeploy after each change.
    When the baked `.env` deployment changes, browsers automatically drop their old saved addresses; **Profile → Reset saved deployment** does it manually.
 
-### 5. Demo script (≈3 min, ≈47 tPOT of deposits)
+### 5. Demo script (≈3 min; costs in [On-chain cost](#on-chain-cost-portaldot-storage-deposit))
 1. Mint *"Invoice 042 — content delivery"* (kind Invoice).
 2. **Lock, set terms & issue shares**: 100 shares, face value 1 tPOT, due date in ~2 days → badge **Due soon** (a past due date shows **Overdue**). One transaction.
 3. **Trade → List** 90 shares at 0.009 tPOT (the freelancer sells at a 10% discount for cash now). No approval step.
 4. Send ~6 tPOT to wallet B. Switch to wallet B and buy 90 shares (0.81 tPOT goes straight to the seller).
-5. Wallet B (as debtor) → **Explore → Pay** on the receipt: 1 tPOT → badge **Settled**, trading closes.
-6. Each holder opens **Portfolio** and presses **Claim**: B gets 0.9 tPOT (profit 0.09), A gets 0.1 tPOT.
-7. Wallet A: **Portfolio → Redeem** takes the paid receipt NFT back (refunds the lock's storage deposit). Show **Explore** / **Verify**.
+5. Wallet B (as debtor) → **Explore → Pay** on the receipt: exactly 1 tPOT (the page fills it in) → badge **Settled**, trading closes, the 30-day grace period starts.
+6. Each holder opens **Portfolio** and presses **Claim**: B gets 0.9 tPOT (profit 0.09), A gets 0.1 tPOT. (A holder who does not claim can be paid out by the depositor after 30 days.)
+7. Wallet A (the depositor): **Portfolio → Redeem** takes the paid receipt NFT back once every share is paid out (refunds the lock's storage deposit). Show **Explore** / **Verify**.
 
 ### 6. Approve a tester as minter (issuer only)
 Only the issuer wallet (`0xd1AffC3b88E23bCBfF209b36267744f8e2035BFB`, read from `issuer()`) can call `setMinter`; nobody else can, and a minter cannot approve other wallets (`not issuer`). An approved minter can `mint` receipts (kind 0–2, note 1–140 bytes) to any address and nothing else extra: it cannot touch other people's receipts or funds. Revoking stops future mints only; receipts already minted stay where they are. A wallet that only buys or invests needs no approval.
@@ -209,8 +251,8 @@ Only the issuer wallet (`0xd1AffC3b88E23bCBfF209b36267744f8e2035BFB`, read from 
 |---|---|
 | Network | Portaldot V3 Testnet, chain ID `420420777`, RPC `https://test-evm-rpc-v3.portaldot.dev` |
 | Contract | `0x3c26351ad8b9dc7bb4f837c5b921879c35e20fb7` |
-| Cost to the issuer | about 3.92 tPOT to approve a new minter (a new storage slot; simulated with `eth_estimateGas`). Revoking costs very little gas and should refund that deposit when the slot is cleared (not yet checked on-chain). |
-| Cost to the tester | the tester pays for minting: about 11.7 tPOT for a 30-character note, up to about 27.3 tPOT for 140 characters, and about 35.4 tPOT more to lock and set terms (table below). The faucet is closed, so send the tester tPOT first. |
+| Cost to the issuer | about 3.92 tPOT to approve a new minter at the old deposit level (a new storage slot; simulated with `eth_estimateGas`; about a fifth of that after the 9 Dec cut, not measured). Revoking costs very little gas and should refund that deposit when the slot is cleared (not yet checked on-chain). |
+| Cost to the tester | the tester pays for minting: at the old deposit level about 11.7 tPOT for a 30-character note, up to about 27.3 tPOT for 140 characters, and about 35.4 tPOT more to lock and set terms (table below); about a fifth of that on the testnet since 9 Dec. The faucet is closed, so send the tester tPOT first. |
 
 1. **Dry run** (reads the chain only; no key, nothing is sent): `node scripts/set-minter.mjs 0xTesterWallet`. Check that `issuer` is your wallet, `minter now: false` and `wanted: true`, and read the `estimate` line (expected cost and the issuer's balance).
 2. **Enter the issuer key for this terminal session only** (never in a file, never pasted into chat). PowerShell, which does not keep the input in the history:
@@ -233,7 +275,7 @@ The due date is optional (0 = none). Late payment is still accepted.
 Fixed-price listings priced in tPOT. Shares are **escrowed** in the contract on `list`, so a listing can never point at shares the
 seller has moved; `buy(listing, amount)` takes partial or full amounts, cost rounds **up** in the seller's favour and must be sent
 exactly as `msg.value` (that also replaces a slippage cap: the price can't change under you); payment goes to the seller directly;
-`cancel` returns the rest. Listing needs a locked, unsettled receipt; buying/listing is blocked once the invoice is settled (cancel, then claim). The contract does not check the due date on a purchase; the app hides Buy on overdue listings as a product rule.
+`cancel` returns the rest before settlement. Listing needs a locked, unsettled receipt; buying/listing is blocked once the invoice is settled. After settlement `cancel` closes the listing: the escrowed shares are burned and their payout goes to the seller (the seller any time; the depositor only after the 30-day grace period). A seller closing their own listing clears its storage slots and gets the deposit back. The contract does not check the due date on a purchase; the app hides Buy on overdue listings as a product rule.
 
 ### Profile, Dashboard and the pay page
 - **Profile** (wallet menu → Profile, or `?tab=profile`): wallet identity and roles, an on-time payment record computed from scanned events, receipts issued and shares bought, achievements, and the **mapped gas account** (with Copy). Name, bio and avatar are stored in the browser only. A stale saved deployment is dropped automatically when the baked `VITE_KIT` changes, and a `?kit=` link always wins.
@@ -243,22 +285,32 @@ exactly as `msg.value` (that also replaces a slippage cap: the price can't chang
 Deployed kit and recorded transaction hashes are collected under [Testnet evidence](#testnet-evidence). Judge link: https://app.potkit.pro/?kit=0x3c26351ad8b9dc7bb4f837c5b921879c35e20fb7
 
 ## On-chain cost (Portaldot storage deposit)
-Portaldot V3 (pallet-revive) charges a **storage deposit**: about 0.079 tPOT for each byte of deployed code, ~13.3 tPOT per contract,
-and about 3.9 tPOT for each new storage slot (refunded when the slot is cleared). Normal gas is tiny next to that.
-Figures from `eth_estimateGas` on the V3 testnet (gas price ≈ 39,300 wei), measured with `node scripts/measure.mjs`:
+Portaldot V3 (pallet-revive) charges a refundable **storage deposit** for every byte of deployed code and for every storage item a contract writes. Normal gas is tiny next to that. On **9 Dec 2026** the Portaldot team cut the testnet deposits to 20% of the previous level; the team says the cut is coming to mainnet, which still has the old level. PotKit's costs per network:
 
-| | v30 | v31 |
+| | Testnet, after the cut (measured 9 Dec 2026) | Mainnet, old level until the cut lands |
 |---|---:|---:|
-| Deploy (Receipt + Vault + TestUSD + Market → one PotKit) | 1,386 tPOT | **327 tPOT** |
-| Mint receipt (30-char note / 140-char note) | 11.7 / 27.3 | 11.7 / ~27.3 |
-| Lock + set terms (first lock) | 32.5 + 3.9 | **35.4** (one tx) |
-| List shares | 19.5 | 11.7 |
-| Buy (incl. faucet + approve in v30) | ~19.5 | 0 |
-| Settle | 7.8 | 3.9 |
-| Claim (each) | −3.9 | −3.9 (refund) |
-| Redeem after full claim | — | −7.8 (refund) |
-| **Full demo flow** (mint → lock+terms → list → buy → settle → 2 claims → redeem) | ~87 | **~47** |
-| **Deploy + full demo** | ~1,473 | **~375** (+ ~1–2 tPOT gas) |
+| Deposit per byte of code (chain constant) | 0.012 | 0.06 |
+| Deposit per storage item (chain constant) | 0.03 | 0.15 |
+| One new storage slot | about 0.8 (estimate) | about 3.9 (estimate) |
+| **Deploy PotKit** (4,381 bytes: code 53.41 + storage 18.32 + gas 0.45 after the cut) | **72.19 tPOT** (measured) | about **359 POT** (not measured on mainnet; the testnet cost at the old level on 27 Nov was 359.12) |
+| **First mint** on a new kit | **1.57 tPOT** (measured) | about 7.7 POT (not measured on mainnet; testnet at the old level: 7.71) |
+
+The mainnet column is what the old level would cost, taken from measurements on the testnet before the cut. PotKit has not been deployed to mainnet and nothing there was measured. The gas fee is not part of the cut (0.45 for the deploy either way). The per-slot figures are derived from the per-byte constant (64 bytes per slot), not measured after the cut; refunds after the cut were not measured. Details: DEVLOG.md, *Deposit cut measurement*. The same figures are in `src/lib/netconfig.js` and are what the app, the landing page and the Help page show for the selected network.
+
+Figures from `eth_estimateGas` on the V3 testnet at the **old deposit level** (gas price ≈ 39,300 wei), measured with `node scripts/measure.mjs`, next to the fees charged by the v2 / v2.1 runs of 26–27 Nov (also at the old level):
+
+| | v30 | v31 (v1) | v2 / v2.1 (measured fees, 26–27 Nov) |
+|---|---:|---:|---:|
+| Deploy (Receipt + Vault + TestUSD + Market → one PotKit) | 1,386 tPOT | 327 tPOT | **359.12** (4,381 bytes; v2 alone 347.64) |
+| Mint receipt (30-char note / 140-char note) | 11.7 / 27.3 | 11.7 / ~27.3 | 7.71 (short note, first mint on a new kit) |
+| Lock + set terms (first lock) | 32.5 + 3.9 | 35.4 (one tx) | 34.90 |
+| List shares | 19.5 | 11.7 | 11.55 |
+| Buy (incl. faucet + approve in v30) | ~19.5 | 0 | 3.86 (a new share slot for the buyer) |
+| Settle | 7.8 | 3.9 | 3.86 |
+| Claim (each) | −3.9 | −3.9 (refund) | −3.8 (the holder's refund) |
+| Redeem after full claim | — | −7.8 (refund) | −7.67 (refund) |
+
+After the cut the deposit part of each of these is about a fifth (the deploy and the first mint were measured: 72.19 and 1.57; the rest was not re-measured).
 
 How: (1) **One contract** written in Yul instead of four Solidity contracts — code deposit is paid once. (2) **Native tPOT** for settlement
 and trading: no TestUSD, no approvals, no faucet transaction. (3) Share tokens are **82-byte forwarders** (one code hash): every ERC-20 call is
@@ -268,7 +320,7 @@ never deployed: viem runs its bytecode inside `eth_call` and it reads raw storag
 **Wallet fee display.** On Portaldot the gas estimate includes the storage deposit, so the gas *limit* is worth real money. For every write the
 dApp sets the gas limit to the estimate + 20% and passes the chain's gas price as `maxFeePerGas` with a zero tip (otherwise a wallet adds its
 default tip / base-fee multiplier and shows an absurd maximum). If estimate + 20% would exceed your balance, the buffer shrinks so the
-maximum stays 1 tPOT under the balance (never below the raw estimate). For the deploy the wallet shows a maximum of ≈393 tPOT; ≈327 tPOT is actually charged.
+maximum stays 1 tPOT under the balance (never below the raw estimate). For the deploy at the old level the wallet showed a maximum of about 438 tPOT (the app's +20% on the 364.73 estimate) while 359.12 was charged; after the cut the estimate was 73.31 and 72.19 was charged.
 Limits from packing: face value and listing price ≤ 2^96−1 wei, share units ≤ 2^40−1, due date ≤ 2^40−1 s.
 
 ## Layout
@@ -276,6 +328,7 @@ Limits from packing: face value and listing price ≤ 2^96−1 wei, share units 
 contracts/   PotKit.yul (deployed kit), IPotKit.sol (ABI), Lens.sol (eth_call only), test/, v30/ (reference)
 scripts/     compile.mjs, yulprep.mjs, seed-local.mjs, set-minter.mjs (issuer admin), measure.mjs and measure/ (cost measurement)
 api/         faucet.ts, r.ts (tokenURI JSON)
+src/lib/     netconfig.js (the testnet / mainnet network table), network.ts (picks the entry), chain.ts (viem)
 test/        potkit, faucet, netswitch, txerrors, settlecheck, receipt-history, insights, params, setminter (*.test.mjs)
 src/         main.tsx, App.tsx, Landing.tsx, lib/chain.ts (viem), tabs/ (app views), docs/ (guides)
              theme-tokens.css, landing-pk.css (landing), docs/docs-pk.css (doc pages)
@@ -306,10 +359,10 @@ What building PotKit taught us about V3 (pallet-revive), in the order it shaped 
 
 | Item | How it behaves | What PotKit did |
 |---|---|---|
-| Deployed code | Storage deposit of about 0.079 tPOT per byte, ~13.3 tPOT per contract | One 3.9 KB Yul contract, 82-byte share forwarders, no TestUSD |
-| New storage slot | About 3.9 tPOT, refunded when the slot is cleared (claim −3.9, redeem −7.8) | Packed fields, one generic `Activity` event, one-letter revert codes |
+| Deployed code | Storage deposit per byte of code: 0.06 tPOT at the old level, 0.012 since the 9 Dec 2026 testnet cut | One 4.4 KB (4,381-byte) Yul contract, 82-byte share forwarders, no TestUSD |
+| New storage slot | About 3.9 tPOT at the old level (about 0.8 after the cut, estimate), refunded to whoever signs the transaction that clears it | Packed fields, one generic `Activity` event, one-letter revert codes, a 30-day grace period so holders collect their own refund |
 | Gas limit | The estimate includes the deposit, so the limit is worth real money; a wallet's default tip makes its maximum look absurd | Limit = estimate + 20%, `maxFeePerGas` = the chain's price, zero tip |
-| Budget | At most 500 tPOT per participant | Deploy about 327 tPOT, full demo about 47 tPOT |
+| Budget | At most 500 tPOT per participant | Deploy 359 tPOT at the old level, 72 after the cut |
 
 - **Mapped account.** Gas is paid by the mapped Substrate account of your 0x address. Get it from the node console (`reviveApi` → `accountId`); a plain transfer to the 0x address credits it.
 - **Read-only code costs nothing.** `contracts/Lens.sol` is never deployed: viem runs its bytecode inside `eth_call`, and it reads raw storage through `PotKit.peek(slots)`. See `src/lib/chain.ts` for the call pattern.
@@ -318,7 +371,7 @@ What building PotKit taught us about V3 (pallet-revive), in the order it shaped 
 - **RPC quirks.** Old log ranges can be discarded, and the public gateway sometimes answers 503 without CORS headers (measured on 31 Oct: about 31% of preflight requests and 8–17% of `eth_getLogs` calls), which a browser shows as a CORS error even though the retry succeeds. The app scans events in 100,000-block windows to keep the number of calls low, halves the window if the RPC refuses it (and does not grow back past that size), retries a gateway failure on the same window after a backoff, remembers the working window for the browser session, and says when a scan is incomplete instead of presenting partial data as complete.
 
 ## Who guarantees the debtor pays?
-Nobody. PotKit does not verify the invoice or the debtor: payment is a credit risk on the issuer and the debtor, and buyers should price it as one. The app shows the issuer's record, labels everything as issuer-provided, marks receipts paid from the issuer's own wallet (a hint only: an issuer can pay from a second wallet) and hides Buy on overdue invoices. The contract still accepts a purchase after the due date and does not refund an overpayment; both are known limits. Planned for a next version, not built: an optional debtor acknowledge and dispute, buying that reverts after the due date, and refunds for overpayment.
+Nobody. PotKit does not verify the invoice or the debtor: payment is a credit risk on the issuer and the debtor, and buyers should price it as one. The app shows the issuer's record, labels everything as issuer-provided, marks receipts paid from the issuer's own wallet (a hint only: an issuer can pay from a second wallet) and hides Buy on overdue invoices. The contract still accepts a purchase after the due date, which is a known limit (v2 and later refuse an overpayment outright: settlement takes exactly the face value). Planned for a next version, not built: an optional debtor acknowledge and dispute, and buying that reverts after the due date.
 
 ## Known limitations
 See [Assumptions & limitations](#assumptions--limitations) and [Default / overdue handling](#default--overdue-handling). The contract is immutable and its `tokenURI` points at `https://potkit.pro/api/r`; the JSON is built off-chain from chain state.
@@ -332,10 +385,10 @@ a Vercel Function at `api/faucet.ts` (Node runtime, viem) plus a button in the g
 and the "not enough gas" banner that appears when a write fails for insufficient funds.
 
 - `GET /api/faucet?address=0x…` → `{ enabled, address, balance, amount, recipient: { balance, eligible } }`
-- `POST /api/faucet` `{ "address": "0x…", "chainId": 420420777 }` → `{ ok, hash }` or `{ ok:false, error, message }`
+- `POST /api/faucet` `{ "address": "0x…", "chainId": <the network's chain id: 420420777 on the testnet> }` → `{ ok, hash }` or `{ ok:false, error, message }`
   with `error` ∈ `bad_address`, `wrong_chain`, `already_funded`, `rate_limited`, `faucet_empty`, `faucet_disabled`, `rpc_unavailable`, `send_failed`.
 
-Amounts are in the **18-decimal EVM view** (the Ethereum RPC scales Portaldot's 14-decimal native unit to 18;
+The chain id and the symbol come from the selected network (`src/lib/netconfig.js`). Amounts are in the **18-decimal EVM view** (the Ethereum RPC scales Portaldot's 14-decimal native unit to 18;
 the same as wallets). A native transfer to a 0x address credits that address's mapped `5…` gas account.
 
 ### Setup (Vercel)

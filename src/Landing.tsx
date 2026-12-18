@@ -3,7 +3,7 @@ import { ext } from "./docs/Chrome";
 import { KIT, useLive } from "./lp/useLive";
 import { Bento } from "./lp/Bento";
 import { LpShell, REPO, RPC, shortAddr, useLinks } from "./lp/Shell";
-import { NETWORK } from "./lib/network";
+import { NETWORK, TOKEN } from "./lib/network";
 import { Count, Words, smooth, useActiveStep, useCrossProgress, usePinProgress } from "./lp/fx";
 import flowers2400 from "./assets/hero/flowers-2400.webp";
 import flowers1600 from "./assets/hero/flowers-1600.webp";
@@ -37,13 +37,13 @@ function HeroVideo() {
   return <video ref={ref} src={small ? city1280 : city1920} poster={poster} muted loop playsInline autoPlay preload="auto" aria-hidden />;
 }
 
-const MARQUEE = ["Portaldot V3", "ERC-721 receipt", "ERC-20 shares", "Escrow market", "Native tPOT", "On-chain verify", `Chain ${NETWORK.id}`, "One hand-written Yul contract", "Open source"];
+const MARQUEE = ["Portaldot V3", "ERC-721 receipt", "ERC-20 shares", "Escrow market", `Native ${TOKEN}`, "On-chain verify", `Chain ${NETWORK.id}`, "One hand-written Yul contract", "Open source"];
 const STATEMENT = "PotKit turns an unpaid invoice into a receipt and tradeable shares on Portaldot V3. When the debtor pays, every holder is paid pro-rata, on-chain.";
 
 const STEPS: { t: string; d: string; state: string; line: string; fill: number }[] = [
   { t: "Tokenise", d: "Mint the invoice as an ERC-721 receipt, then lock it with a face value and a due date. A fixed supply of ERC-20 shares is issued to you.", state: "Minted", line: "Receipt created and locked in the contract", fill: 12 },
   { t: "List", d: "Offer shares at a discount on the escrow market. You choose how many shares and at what price.", state: "Listed", line: "Shares offered at a discount", fill: 30 },
-  { t: "Buy shares", d: "Investors pay native tPOT for any amount of shares, a whole listing or a part of it. The seller is paid at once.", state: "Trading", line: "Shares bought, seller paid at once", fill: 52 },
+  { t: "Buy shares", d: `Investors pay native ${TOKEN} for any amount of shares, a whole listing or a part of it. The seller is paid at once.`, state: "Trading", line: "Shares bought, seller paid at once", fill: 52 },
   { t: "Debtor settles", d: "The debtor pays at least the face value into the contract. Anyone can pay, once.", state: "Settled", line: "Face value paid into the contract", fill: 76 },
   { t: "Holders claim", d: "Each holder burns shares and claims their pro-rata part. Nothing is paid out until the debtor pays.", state: "Claimed", line: "Pro-rata payouts claimed", fill: 100 },
 ];
@@ -85,7 +85,7 @@ export function Landing() {
 
   const PANELS = [
     { id: "receipts", title: "Receipts", blurb: "Each invoice becomes an ERC-721 receipt, locked in the contract with a face value and a due date. A fixed supply of ERC-20 shares is issued against it.", cta: ["Explore receipts", tab("explore")] as [string, string] },
-    { id: "market", title: "Market", blurb: "Shares are listed at a discount on an escrow market and bought in native tPOT. Sellers set the price; buyers can take any amount.", cta: ["Open the market", tab("trade")] as [string, string] },
+    { id: "market", title: "Market", blurb: `Shares are listed at a discount on an escrow market and bought in native ${TOKEN}. Sellers set the price; buyers can take any amount.`, cta: ["Open the market", tab("trade")] as [string, string] },
     { id: "settle", title: "Settlement", blurb: "The debtor pays the contract and each holder claims a pro-rata part. Until then nothing is paid, and nothing is guaranteed.", cta: ["Verify a receipt", tab("verify")] as [string, string] },
   ];
   const r = live.receipt;
@@ -183,9 +183,9 @@ export function Landing() {
             <ul className="lp-bignums">
               {([
                 [<Count key="a" to={1} />, "Contract", "Receipts, shares, market and settlement together."],
-                [<Count key="b" to={3.9} decimals={1} suffix=" KB" />, "Hand-written Yul", "The whole product, written without a framework."],
-                [<Count key="c" to={327} />, "tPOT to deploy", "Down from 1,386 in the first four-contract design. A testnet estimate, not a mainnet cost."],
-                [<Count key="d" to={84} />, "Automated tests", "Run on a local chain with npm test."],
+                [<Count key="b" to={4.4} decimals={1} suffix=" KB" />, "Hand-written Yul", "The whole product, written without a framework: 4,381 bytes of code."],
+                [<Count key="c" to={Math.round(NETWORK.costs.deploy)} />, `${NETWORK.token} to deploy`, NETWORK.costs.caption],
+                [<Count key="d" to={104} />, "Automated tests", "Run on a local chain with npm test."],
               ] as const).map(([n, l, d], i) => (
                 <li key={l} className="lp-rv" style={{ "--d": `${i * 70}ms` } as CSSProperties}><b>{n}</b><div><h3>{l}</h3><p>{d}</p></div></li>
               ))}
@@ -222,7 +222,7 @@ export function Landing() {
                   <div><dt>Status</dt><dd><i className={`lp-chip ${step >= 3 ? "ok" : "open"}`}>{cur.state}</i></dd></div>
                   <div><dt>Issuer</dt><dd>Small business</dd></div>
                   <div><dt>Due date</dt><dd className="num">In 60 days</dd></div>
-                  <div className="big"><dt>Face value</dt><dd className="num">1,000 tPOT</dd></div>
+                  <div className="big"><dt>Face value</dt><dd className="num">1,000 {TOKEN}</dd></div>
                 </dl>
                 <div className="lp-prog" aria-hidden><i style={{ width: `${cur.fill}%` }} /></div>
                 <p className="lp-doc-line">{cur.line}</p>

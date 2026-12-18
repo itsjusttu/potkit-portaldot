@@ -1,4 +1,9 @@
 import { app } from "./Chrome";
+import { NETWORK, TOKEN } from "../lib/network";
+import { NETWORKS } from "../lib/netconfig.js";
+
+const t = NETWORKS.testnet, m = NETWORKS.mainnet;
+const n = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 2 });
 
 /* Help content shared by the help page (src/Help.tsx) and the older doc layout (src/docs/Docs.tsx). */
 export const HELP_LINKS: { ico: string; title: string; desc: string; href: string; tag: string }[] = [
@@ -11,11 +16,16 @@ export const HELP_LINKS: { ico: string; title: string; desc: string; href: strin
 ];
 export const HELP_FAQ = [
   ["What is a PotKit receipt?", "A receipt is an NFT representing an invoice or other receivable. Its owner can lock it and issue fixed-supply shares backed by the receipt."],
-  ["Why does the app ask me to switch networks?", "PotKit transactions run on the Portaldot V3 testnet. Read-only pages such as Explore and Verify can still be used without switching."],
+  ["Why does the app ask me to switch networks?", `PotKit transactions run on ${NETWORK.name} (chain ${NETWORK.id}). Read-only pages such as Explore and Verify can still be used without switching.`],
   ["How do I issue an invoice?", "Connect an eligible wallet, mint a receipt, then lock it with the invoice amount and optional due date. Minting is limited to the contract issuer and approved minters."],
-  ["Can I sell only part of my shares?", "Yes. A seller chooses the share amount and price when creating a listing. Buyers can take a partial amount, and the seller can cancel the unsold remainder."],
-  ["How are holders paid after settlement?", "The debtor pays at least the face value in native tPOT. Each holder claims their pro-rata share; the contract's cumulative rounding distributes the pool exactly."],
-  ["Does PotKit charge a protocol fee?", "The current contract has no protocol fee. Market prices are set by sellers; the contract does not promise invoice payment or investment returns."],
+  ["Can I sell only part of my shares?", "Yes. A seller chooses the share amount and price when creating a listing. Buyers can take a partial amount, and the seller can cancel the unsold remainder, which also returns the storage deposit of the listing."],
+  ["How are holders paid after settlement?", `The debtor pays exactly the face value in native ${TOKEN}. Each holder claims their pro-rata share at any time; the contract's cumulative rounding distributes the pool exactly, whatever the claim order.`],
+  ["Why must the debtor pay the exact amount?", "So nobody pays too much by mistake. Settlement reverts if the amount is a single unit below the face value (underpaid) or above it (overpaid), and the pay page fills in the exact amount."],
+  ["What if I do not claim after settlement?", "Claim as soon as you can. For 30 days after settlement only you can claim your payout, so you also get back the storage deposit of your shares. After that, the wallet that locked the receipt (the depositor) can pay out holders who have not claimed; the payout still goes to the holder, never to the depositor."],
+  ["What if a payout cannot be delivered?", `If the receiving address is a contract that refuses ${TOKEN}, the payout does not block the other holders: PotKit holds it as a credit for that address, and the address takes it with withdraw.`],
+  ["Who can take the receipt back?", "Only the wallet that locked it (the depositor): before settlement while it holds every share, after settlement once every share has been paid out."],
+  ["What does it cost to use PotKit?", `Gas plus a refundable storage deposit for every byte of code and every storage slot. On ${t.name}, after the 9 Dec 2026 deposit cut, deploying PotKit cost ${n(t.costs.deploy)} ${t.token} and the first mint ${n(t.costs.mint)} ${t.token}; each new storage slot is about ${n(t.costs.slot)} ${t.token}. On ${m.name} the old deposit level applies until the cut lands there: about ${n(m.costs.deploy)} ${m.token} to deploy, which is taken from testnet measurements before the cut (PotKit is not deployed on mainnet). Deposits come back when the storage is cleared.`],
+  ["Does PotKit charge a protocol fee?", "The current contract has no protocol fee. Market prices are set by sellers; the contract does not promise invoice payment or investment returns. Network gas and storage deposits are paid to the chain, not to PotKit."],
   ["Who guarantees the debtor pays?", "Nobody. PotKit does not verify the invoice or the debtor; payment is a credit risk on the issuer and the debtor, and buyers should price it as one. The app shows the issuer's record and labels everything as issuer-provided."],
   ["Can an overdue invoice still be bought?", "The contract still accepts a purchase after the due date. This app hides Buy on overdue listings as a product rule. Do not buy shares of an invoice that is past due and unpaid unless you accept that risk."],
   ["Where can I find a transaction?", "Open History in the app for wallet activity, or follow the transaction hash in your wallet. Chain events are public and may take a moment to load."],
