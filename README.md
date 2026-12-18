@@ -12,6 +12,8 @@ PotKit is **one contract** (hand-written Yul): receipt NFT, vault, settlement po
 
 **Which version is where.** The contract in this repository is **v2.1** (see [Versions](#versions)). The shared testnet kit behind the live app and the judge link, `0x3c26351ad8b9dc7bb4f837c5b921879c35e20fb7`, is the original **v1** deployment of 19 Oct 2026; no v2.1 kit is behind the live app yet. v2.1 was deployed and exercised on the Portaldot testnet on 26–28 Nov and measured again on 9 Dec (see [Later testnet runs](#later-testnet-runs)). Nothing is deployed to Portaldot **mainnet** (see [Networks](#networks)). The app reads the version of the kit it is pointed at and shows the matching buttons, so it works with both.
 
+> **Branch `potkit-d`: the minimal contract.** The code on this branch is PotKit D: 1,096 bytes, one contract, no receipt NFT, no share token, no minter and no transfers between wallets; anyone can create an invoice. It is deployed on the testnet at `0xE0b17AcE5FF16565C30e08d41667c528478F322A` (19.84 tPOT, block 952358) and **not on mainnet**. The rest of this README still describes v2.1 (branch `v2-fixes`), including its testnet evidence and costs, and names scripts that do not exist here (`set-minter.mjs`, `measure.mjs`, `yulprep.mjs`). For D, read the comment at the top of [contracts/PotKit.yul](contracts/PotKit.yul), the DEVLOG entry of 18 Dec 2026, and run `npm test`.
+
 ## Versions
 | Version | What changes | Status |
 |---|---|---|

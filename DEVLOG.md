@@ -431,10 +431,42 @@ The Portaldot team gave the mainnet EVM RPC (`https://live-evm-rpc-v3.portaldot.
 - **Bug found by rendering a mainnet build.** The landing page and Help showed the testnet kit `0x3c26…0fb7` as "the contract", built the Launch links with `?kit=` of that address, scanned events from the testnet deploy block 97421 and used a testnet transaction snapshot as the fallback count. Now `KIT` is the network's public kit (testnet: the same address as before) or `VITE_KIT`, the scan starts at `kitBlock` or `VITE_FROM_BLOCK` (else block 0), the snapshot exists only on the testnet, and with no kit the page says "Not deployed yet" and reads nothing. The default build is unchanged.
 - **Render check.** A mainnet build (`VITE_NETWORK=mainnet`, built to a separate folder) was served with `vite preview` and loaded in headless Chrome: landing, Help, Security and `/app` show chain 780780777, POT, the mainnet RPC host and no testnet wording; the only remaining "testnet" text is the dated cost comparison. Not looked at by eye, only read from the rendered DOM.
 
+## PotKit D: the minimal contract (18 Dec 2026, branch `potkit-d`)
+
+**Why.** The mainnet deploy of v2.1 (about 72 POT) is not affordable, and a deploy deposit cannot be recovered. The Portaldot team confirmed that an optimised version with the same flow is acceptable.
+
+**Terminate test (branch `terminate-test`, testnet).** Terminator `0xc63C25B2F184C43Bdcd055E2e3784ec717322011`: deploy in block 949579 (tx `0x7fd9c90c…2ad6`), self-destruct with 0.001 tPOT in block 949583 (tx `0x248143c4…4fcc`, success). The author reported that the beneficiary received the 0.001 tPOT and no deposit came back. Read again on 18 Dec: the 66 bytes of code and slot 0 are still there, contract balance 0. So the deploy deposit is a permanent cost.
+
+**The contract.** 1,096 bytes of runtime (v2.1: 4,381). Flow: issue (create and lock) → list → buy → cancel → settle → claim → redeem. Removed: the receipt NFT, the ERC-20 share token, minter permissions, view functions (and Lens), revert reasons, `claimFor`, `withdraw` and the grace period, and transfers of shares between wallets. Kept from v2/v2.1: settlement takes exactly the face value, only the issuer can redeem, every storage slot is cleared only by the wallet whose transaction created it. Storage layout: the comment at the top of `contracts/PotKit.yul`.
+
+**Known limit.** A holder who never claims, or cannot receive POT, keeps the issuer from redeeming after settlement, so the issuer's storage deposit for that invoice stays locked. No one's POT or shares can be locked by someone else.
+
+**Checked locally.** `npm test`: refused cases, rounding, refusing recipients, re-entrancy, a randomised lifecycle, and the app's read and write functions against a local chain. Eleven deliberately broken variants of the contract were each caught by the tests. Deploy `eth_estimateGas` on both networks: about 20.15 (an estimate).
+
+**Testnet deploy and one full cycle** (signed by the author from `scripts/testnet`, spec 3003). Contract `0xE0b17AcE5FF16565C30e08d41667c528478F322A`; its code equals the build, and it holds 0 wei after the cycle. Every record, share and listing slot of both invoices reads 0 afterwards. Deposits are from the Substrate events (`balances.Held` / `Released`), totals match each signer's balance change.
+
+| Step | Block | Tx | Deposit (tPOT) | Fee | Signer is out |
+|---|---|---|---|---|---|
+| Deploy | 952358 | `0x40bfcf76…dc7a` | 13.992 code + 5.7276 contract | 0.1210 | 19.8406 |
+| Create invoice #1 (with the counter) | 952360 | `0xd9292852…42cd` | 3.078 (4 slots) | 0.0345 | 3.1125 |
+| List 40 | 952362 | `0x0e343e65…68c4` | 0.7695 | 0.0215 | 0.7910 |
+| Buy 40 (B) | 952393 | `0x908355fe…edea` | 0.7695 | 0.0223 | 0.7918 |
+| Settle 1 tPOT (B) | 952395 | `0xe932049f…6ee8` | 0 | 0.0158 | 0.0158 |
+| Claim 0.4 (B) | 952405 | `0x9b378f80…e175` | −0.7695 | 0.0150 | −0.7545 |
+| Close listing | 952413 | `0xcb30bcfa…0187` | −0.7695 | 0.0150 | −0.7545 |
+| Claim 0.6 (A) | 952415 | `0xae8769e5…b4bd` | −0.7695 | 0.0150 | −0.7545 |
+| Redeem #1 | 952417 | `0x537a88c8…91e6` | −1.539 | 0.0150 | −1.5240 |
+| Create invoice #2 | 952419 | `0x3bc6993c…0f13` | 2.3085 (3 slots) | 0.0345 | 2.3430 |
+| Redeem #2 | 952421 | `0xf1cd6173…6701` | −2.3085 | 0.0150 | −2.2935 |
+
+So the deploy costs 19.84 (v2.1: 72.19), one invoice holds 2.31 while it is open, and after a full cycle every slot deposit returns except the counter's 0.7695 (first invoice only). Refused cases were replayed with `eth_call` at blocks 952362, 952395 and 952405: each was refused, and the valid calls at the same blocks were accepted.
+
+**Mainnet (read only, 18 Dec).** Same deposit rates and existential deposit as the testnet; runtime spec 3002, the testnet is on 3003. `eth_estimateGas` for the deploy: 20.15. Nothing has been sent to mainnet.
+
 ## How the work is checked
 
 - `npm test` compiles the contracts and runs the suite in `test/` (contract behaviour on a local Ganache chain, faucet logic, network switching, transaction errors, settle and trade input checks, receipt history, dashboard figures).
 - `npm run build` type-checks the app and the API and builds the bundle.
 - On-chain evidence: the README table, re-checkable with `eth_getTransactionReceipt`.
-- Cost measurements: `node scripts/measure.mjs` (figures in the README).
+- Cost measurements: `node scripts/measure.mjs` up to v2.1 (figures in the README); on `potkit-d` the testnet helper page measures them.
 - `scripts/set-minter.mjs`: the `--send` path is covered by `test/setminter.test.mjs` on a local Ganache chain only (flag false → true → false, wrong-key refusal, argument checks). The dry run was run read-only against Portaldot on 2026-10-29 (issuer read correctly, flag read, calldata printed). No transaction has been sent to Portaldot with it yet.
