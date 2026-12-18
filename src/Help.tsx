@@ -46,7 +46,7 @@ export function Help() {
         <div className="lp-wrap">
           <p className="lp-eyebrow lp-rv">Help center</p>
           <h1 className="lp-rv">How can we help?</h1>
-          <p className="lp-lead lp-rv">Guides, answers and a direct line to the builder. From creating a receipt to claiming a settlement.</p>
+          <p className="lp-lead lp-rv">Guides, answers and a direct line to the builder. From creating an invoice to claiming a settlement.</p>
           <label className="hp-search lp-rv">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4" /></svg>
             <input ref={search} type="search" placeholder="Search guides and questions" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search help guides and frequently asked questions" />

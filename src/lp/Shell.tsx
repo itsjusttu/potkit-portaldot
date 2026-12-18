@@ -34,12 +34,12 @@ function buildMenus(launch: string, tab: (t: string, extra?: string) => string):
           { title: "Trade", desc: `Buy discounted shares or sell yours for ${TOKEN}.`, href: tab("trade"), icon: "swap" },
           { title: "Portfolio", desc: "Your shares, value at settlement and payouts.", href: tab("portfolio"), icon: "case" } ] },
         { label: "Look and check", items: [
-          { title: "Dashboard", desc: "Receipts, market activity and quick actions.", href: tab("dashboard"), icon: "grid" },
-          { title: "Explore", desc: "Every receipt and listing on this contract.", href: tab("explore"), icon: "search" },
-          { title: "Verify", desc: "Read a receipt straight from the chain. No wallet.", href: tab("verify"), icon: "shield" } ] } ],
+          { title: "Dashboard", desc: "Invoices, market activity and quick actions.", href: tab("dashboard"), icon: "grid" },
+          { title: "Explore", desc: "Every invoice and listing on this contract.", href: tab("explore"), icon: "search" },
+          { title: "Verify", desc: "Read an invoice straight from the chain. No wallet.", href: tab("verify"), icon: "shield" } ] } ],
       preview: { pos: "14% 50%", caption: "Open the app", cta: ["Launch App", launch] } },
     { id: "resources", label: "Resources", groups: [ { items: [
-        { title: "How it works", desc: "The lifecycle from mint to claim.", href: page("/how-it-works"), icon: "book" },
+        { title: "How it works", desc: "The lifecycle from issue to claim.", href: page("/how-it-works"), icon: "book" },
         { title: "Protocol", desc: "Contract reference, storage and events.", href: page("/protocol"), icon: "code" },
         { title: "Security", desc: "What is and is not enforced on-chain.", href: page("/security"), icon: "lock" },
         { title: "Help", desc: "Guides, FAQ and how to reach the builder.", href: page("/help"), icon: "help" } ] } ],
@@ -122,7 +122,7 @@ export function LpShell({ children, plain = false }: { children: ReactNode; plai
         <div className="lp-wrap">
           <div className="lp-foot-cols">
             <div className="lp-foot-brand"><a className="lp-logo" href="/" aria-label="PotKit home"><Mark size={24} /><span>PotKit</span></a><p>Invoice financing on Portaldot V3. {IS_TESTNET ? "Testnet demo" : "Unaudited software"} built by one person.</p></div>
-            <nav aria-label="Product"><h4>Product</h4><a href={launch}>Launch App</a><a href={tab("verify")}>Verify a receipt</a><a href={tab("trade")}>Trade</a></nav>
+            <nav aria-label="Product"><h4>Product</h4><a href={launch}>Launch App</a><a href={tab("verify")}>Verify an invoice</a><a href={tab("trade")}>Trade</a></nav>
             <nav aria-label="Learn"><h4>Docs</h4><a href={page("/how-it-works")}>How it works</a><a href={page("/protocol")}>Protocol</a><a href={page("/security")}>Security</a><a href={page("/help")}>Help</a></nav>
             <nav aria-label="Project"><h4>Project</h4><a href={REPO} {...ext}>GitHub</a><a href={L.hackathon} {...ext}>DoraHacks page</a><a href={L.discord} {...ext}>Portaldot Discord</a></nav>
           </div>

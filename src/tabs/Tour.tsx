@@ -8,33 +8,29 @@ const KEY = "potkit.tour.hidden";
 const same = (a?: string, b?: string) => Boolean(a && b && a.toLowerCase() === b.toLowerCase());
 
 export type Step = { t: string; d: string; done: boolean; go?: [string, Tab, Record<string, string>?]; extra?: ReactNode };
-/** The eight lifecycle steps, each ticked only from on-chain state for the connected wallet. */
+/** The lifecycle steps, each ticked only from on-chain state for the connected wallet. */
 export function lifecycleSteps(c: Ctx): Step[] {
   const me = c.account;
   const mine = (kind: string) => c.events.some((e) => e.kind === kind && same(e.actors[0], me));
-  const minted = c.rows.some((r) => same(r.owner, me) || same(r.depositor, me)) || mine("mint");
-  const locked = c.rows.some((r) => same(r.depositor, me) && Boolean(r.fraction)) || mine("lock");
+  const issued = c.rows.some((r) => same(r.depositor, me)) || mine("lock");
   const listed = c.listings.some((l) => same(l.seller, me)) || mine("list");
   const bought = mine("buy");
   const settledMine = c.events.some((e) => e.kind === "settle" && (same(e.actors[0], me) || c.rows.some((r) => r.id === e.id && same(r.depositor, me))));
   const claimed = mine("claim");
-  // minting is limited to the issuer and approved minters (PotKit.yul "not minter"); do not point other wallets at it
-  const cannotMint = Boolean(me) && !c.loading && !c.canMint && !minted;
-  const firstLocked = c.rows.find((r) => same(r.depositor, me) && r.fraction && !r.settle.settled);
+  const firstOpen = c.rows.find((r) => same(r.depositor, me) && !r.redeemed && !r.settle.settled);
   return [
     { t: "Connect a wallet", d: "Any EVM browser wallet. Explore and Verify work without one.", done: Boolean(me), go: me ? undefined : ["Connect", "dashboard"] },
     { t: IS_TESTNET ? "Get testnet gas" : `Get ${TOKEN} for gas`, d: IS_TESTNET ? `${TOKEN} pays for gas and purchases and has no real value. The PotKit faucet is closed; the Portaldot team hands out test tokens (Discord).` : `${TOKEN} pays for gas and purchases and has real value. There is no faucet on mainnet: send ${TOKEN} to your mapped account.`, done: (c.native ?? 0n) > 0n, extra: me && !((c.native ?? 0n) > 0n) ? <FaucetButton account={me} compact onFunded={() => void c.refresh()} /> : undefined },
-    { t: "Mint a receipt", d: cannotMint ? "This wallet cannot mint on this deployment: only the issuer or an approved minter can. Ask the issuer to approve your address, or run the local demo (README)." : "Describe an invoice and mint it as an ERC-721 receipt.", done: minted, go: cannotMint ? undefined : ["Issue", "issue"] },
-    { t: "Lock it into shares", d: cannotMint ? "Needs a receipt you own; receipts are minted by the issuer or an approved minter." : "Set face value, due date and share count in one transaction.", done: locked, go: cannotMint ? undefined : ["Add terms", "issue"] },
-    { t: "List shares for sale", d: `Offer some shares at a discount to raise ${TOKEN} now.`, done: listed, go: ["Sell", "trade", firstLocked ? { sell: String(firstLocked.id) } : {}] },
+    { t: "Create an invoice", d: "Any wallet can. You set the face value, due date and share count in one transaction, and the shares are yours.", done: issued, go: ["Issue", "issue"] },
+    { t: "List shares for sale", d: `Offer some shares at a discount to raise ${TOKEN} now.`, done: listed, go: ["Sell", "trade", firstOpen ? { sell: String(firstOpen.id) } : {}] },
     { t: "Buy shares", d: "Use a second wallet to buy from a listing (you cannot buy your own).", done: bought, go: ["Trade", "trade"] },
-    { t: "Settle the invoice", d: "Pay the face value through the debtor's pay page.", done: settledMine, go: ["Open pay page", "pay", firstLocked ? { id: String(firstLocked.id) } : {}] },
+    { t: "Settle the invoice", d: "Pay the face value through the debtor's pay page.", done: settledMine, go: ["Open pay page", "pay", firstOpen ? { id: String(firstOpen.id) } : {}] },
     { t: "Claim the payout", d: "Each holder withdraws their pro-rata part of the payment.", done: claimed, go: ["Portfolio", "portfolio"] },
   ];
 }
 
 /** Guided lifecycle for first-time visitors and judges. Each step is ticked only from what this wallet has done on
-    the loaded deployment (balances, receipts, listings and scanned events), never from clicks in the tour itself. */
+    the loaded deployment (balances, invoices, listings and scanned events), never from clicks in the tour itself. */
 export function Tour({ c }: { c: Ctx }) {
   const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(KEY) === "1" && !/[?&]tour=1/.test(location.search); } catch { return false; } });
   const hide = (v: boolean) => { setHidden(v); try { localStorage.setItem(KEY, v ? "1" : "0"); } catch { /* storage blocked */ } };

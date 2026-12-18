@@ -7,18 +7,18 @@ import { TxStatus } from "./TxStatus";
 import { selected } from "./lib/wallets";
 import { useWalletStatus } from "./hooks/useWalletStatus";
 import { useTx } from "./hooks/useTx";
-import { Drawer, Empty, GasTip, Ico, Toasts, toast } from "./AppUi";
+import { Addr, Drawer, Empty, GasTip, Ico, Toasts, toast } from "./AppUi";
 import { FaucetButton } from "./Faucet";
 import { Support } from "./Support";
 import {
-  addr, CONSOLE, explain, fmt, GUIDE, KINDS, kitAddrs, kitVersion, loadBalances, loadClaimables, loadCredit, loadEvents,
-  loadListings, loadMeta, loadRows, nativeBalance, ENV_FROM_BLOCK, isNoCode, NATIVE, NO_CODE, PAY_SYMBOL, receiptCount, type DeployStep, portaldot, settle, short, switchToPortaldot, units, type Addrs, type ChainEvent, type Listing, type Row,
+  addr, CONSOLE, explain, fmt, GUIDE, KINDS, kitAddrs, loadBalances, loadClaimables, loadEvents,
+  loadListings, loadRows, nativeBalance, ENV_FROM_BLOCK, isNoCode, NATIVE, NO_CODE, PAY_SYMBOL, receiptCount, type DeployStep, portaldot, settle, short, switchToPortaldot, units, type Addrs, type ChainEvent, type Listing, type Row,
 } from "./lib/chain";
 import { fmtShares } from "./lib/shares";
-import { TABS, type Ctx, type Log, type Tab } from "./tabs/ctx";
+import { issuedSupply, TABS, type Ctx, type Log, type Tab } from "./tabs/ctx";
 import { SettleBadge, Term } from "./tabs/shared";
 import { QuickVerify } from "./tabs/QuickVerify";
-import { TOKEN } from "./lib/network";
+import { NETWORK, TOKEN } from "./lib/network";
 const Dashboard = lazy(() => import("./tabs/Dashboard").then((m) => ({ default: m.Dashboard })));
 const Issue = lazy(() => import("./tabs/Issue").then((m) => ({ default: m.Issue })));
 const Trade = lazy(() => import("./tabs/Trade").then((m) => ({ default: m.Trade })));
@@ -51,16 +51,13 @@ function initialParams(): Record<string, string> {
   if (profilePath) params.profile = profilePath[1]!;
   return params;
 }
-// v6: one PotKit contract (v5 saved separate Receipt / Vault / TestUSD / Market addresses with another ABI)
-const STORE = "potkit.v6";
+// v7: the minimal PotKit (no receipt NFT or share token); an address saved by an older build has another ABI
+const STORE = "potkit.v7";
 const TAB_KEEP = ["kit", "receipt", "vault", "usd", "market"];
 // Saved-deployment keys. `.block` = first block of our own deploy (event scan start),
 // `.fp` = fingerprint of the .env defaults this storage belongs to.
 const SAVED_KEYS = [STORE, `${STORE}.block`];
 const ENV_FP = [DEFAULTS.kit, ENV_FROM_BLOCK].map((x) => x.trim().toLowerCase()).join("|");
-// Deploy block of the shared testnet kit (README → Testnet evidence). Without it a clone that has no VITE_FROM_BLOCK would scan only
-// the last 50,000 blocks and miss the kit's lifecycle events (Settled 0, empty History, "No activity in the scanned range").
-const PUBLIC_KIT_BLOCK: Record<string, bigint> = { "0x3c26351ad8b9dc7bb4f837c5b921879c35e20fb7": 97421n };
 export function clearSavedDeployment() { SAVED_KEYS.forEach((k) => localStorage.removeItem(k)); }
 /** When the baked-in .env deployment changes (you redeployed), stale browser-saved addresses must not win. */
 (function syncEnvFingerprint() {
@@ -71,7 +68,19 @@ export function clearSavedDeployment() { SAVED_KEYS.forEach((k) => localStorage.
     localStorage.setItem(`${STORE}.fp`, ENV_FP);
   } catch { /* storage unavailable */ }
 })();
-const savedBlock = () => { const b = localStorage.getItem(`${STORE}.block`) ?? ""; return /^\d+$/.test(b) ? BigInt(b) : undefined; };
+/** Where the event scan of `kit` starts: its deploy block if this browser or this build knows it. A block saved for one
+ *  contract must not be used for another, or that one's older history would be skipped. */
+function deployBlock(kit: Address): bigint | undefined {
+  const same = (x: string) => x.trim().toLowerCase() === kit.toLowerCase();
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE) ?? "{}") as { vault?: string };
+    const b = localStorage.getItem(`${STORE}.block`) ?? "";
+    if (same(saved.vault ?? "") && /^\d+$/.test(b)) return BigInt(b);
+  } catch { /* storage unavailable */ }
+  if (same(DEFAULTS.kit) && /^\d+$/.test(ENV_FROM_BLOCK)) return BigInt(ENV_FROM_BLOCK);
+  if (same(NETWORK.kit) && NETWORK.kitBlock) return BigInt(NETWORK.kitBlock);
+  return undefined;
+}
 
 function initialAddrs(): { a: Addrs | null; shared: boolean } {
   const q = new URLSearchParams(window.location.search);
@@ -88,12 +97,12 @@ function initialAddrs(): { a: Addrs | null; shared: boolean } {
 }
 
 const TITLES: Record<Tab, [string, string]> = {
-  dashboard: ["Dashboard", "Receipts, market activity and quick actions."],
+  dashboard: ["Dashboard", "Invoices, market activity and quick actions."],
   issue: ["Issue", "Turn an unpaid invoice into tradeable shares in three steps."],
   trade: ["Trade", `Buy discounted claims or sell your shares for ${TOKEN}.`],
   portfolio: ["Portfolio", "Your shares, value at settlement and payouts to claim."],
-  explore: ["Explore", "Every receipt and listing on this deployment."],
-  verify: ["Verify", "A shareable proof of a receipt's terms and settlement."],
+  explore: ["Explore", "Every invoice and listing on this deployment."],
+  verify: ["Verify", "A shareable proof of an invoice's terms and settlement."],
   history: ["History", "Your transactions, from on-chain events."],
   profile: ["Profile", "Your wallet, balances and activity."],
   pay: ["Pay invoice", `Review one invoice, acknowledge it and pay it in ${TOKEN}.`],
@@ -153,11 +162,6 @@ export function App() {
   const [rows, setRows] = useState<Row[]>([]);
   const [held, setHeld] = useState<Map<number, bigint>>(new Map());
   const [claims, setClaims] = useState<Map<number, bigint>>(new Map());
-  const [credit, setCredit] = useState(0n); // tPOT PotKit holds for this wallet after a failed payout transfer
-  const [v2, setV2] = useState(false); // the loaded PotKit is v2 or v2.1 (listings closed after settlement pay the seller)
-  const [grace, setGrace] = useState(0); // v2.1: seconds after settlement before the depositor may pay others out (0 = not v2.1)
-  const [canMint, setCanMint] = useState(false);
-  const [issuer, setIssuer] = useState("");
   // settlement and market payments are native tPOT; the market is the PotKit contract itself
   const usd: Address | "" = addrs ? NATIVE : "";
   const market: Address | "" = addrs?.vault ?? "";
@@ -202,29 +206,25 @@ export function App() {
   const refreshSeq = useRef(0); // only the newest refresh may write state (account switch / rapid actions)
   const rowsLen = useRef(0); rowsLen.current = rows.length;
   const refresh = useCallback(async () => {
-    if (!addrs) { ++refreshSeq.current; setLoading(false); setRows([]); setHeld(new Map()); setClaims(new Map()); setCredit(0n); setListings([]); setEvents([]); setTotal(0); setNotice(""); return; }
+    if (!addrs) { ++refreshSeq.current; setLoading(false); setRows([]); setHeld(new Map()); setClaims(new Map()); setListings([]); setEvents([]); setTotal(0); setNotice(""); return; }
     setNotice("");
     const seq = ++refreshSeq.current;
     const stale = () => seq !== refreshSeq.current;
     try {
-      const [r, count] = await Promise.all([loadRows(addrs.vault, 0, Math.max(20, rowsLen.current)), receiptCount(addrs.vault).catch(() => null)]);
+      const from = deployBlock(addrs.vault);
+      const [r, count] = await Promise.all([loadRows(addrs.vault, 0, Math.max(20, rowsLen.current), from), receiptCount(addrs.vault).catch(() => null)]);
       if (stale()) return;
       setRows(r); setTotal(count ?? r.length);
-      const [bal, meta, cl, ls, cr, ver] = await Promise.all([
+      const [bal, cl, ls] = await Promise.all([
         account ? loadBalances(addrs.vault, account, r) : Promise.resolve(new Map<number, bigint>()),
-        loadMeta(addrs.receipt, account),
         account ? loadClaimables(addrs.vault, account, r) : Promise.resolve(new Map<number, bigint>()),
-        market ? loadListings(market).catch(() => []) : Promise.resolve([] as Listing[]),
-        account ? loadCredit(addrs.vault, account).catch(() => 0n) : Promise.resolve(0n),
-        kitVersion(addrs.vault),
+        market ? loadListings(market, from).catch(() => []) : Promise.resolve([] as Listing[]),
       ]);
       if (stale()) return;
-      setHeld(bal); setClaims(cl); setCredit(cr); setV2(ver.version >= 2); setGrace(ver.version === 2.1 ? ver.grace : 0); setListings(ls); setLoading(false); setCanMint(meta.canMint); setIssuer(meta.issuer);
+      setHeld(bal); setClaims(cl); setListings(ls); setLoading(false);
       if (account) void refreshNative();
       setEventsLoading(true);
-      const sameAsEnv = addrs.receipt.toLowerCase() === DEFAULTS.receipt.trim().toLowerCase();
-      const from = savedBlock() ?? (sameAsEnv && /^\d+$/.test(ENV_FROM_BLOCK) ? BigInt(ENV_FROM_BLOCK) : undefined) ?? PUBLIC_KIT_BLOCK[addrs.receipt.toLowerCase()];
-      const ev = await loadEvents(addrs, market, ls, from).catch(() => ({ events: [] as ChainEvent[], ok: false }));
+      const ev = await loadEvents(addrs, from).catch(() => ({ events: [] as ChainEvent[], ok: false }));
       if (stale()) return;
       setEvents(ev.events); setEventsOk(ev.ok); setEventsLoading(false);
     } catch (e) {
@@ -239,11 +239,11 @@ export function App() {
     if (oldest <= 1) return;
     const from = Math.max(1, oldest - 20);
     try {
-      const more = await loadRows(addrs.vault, from, oldest - from);
+      const more = await loadRows(addrs.vault, from, oldest - from, deployBlock(addrs.vault));
       const all = [...rows, ...more];
       setRows(all);
       if (account) { const [b, cl] = await Promise.all([loadBalances(addrs.vault, account, all), loadClaimables(addrs.vault, account, all)]); setHeld(b); setClaims(cl); }
-    } catch (e) { toast({ kind: "err", title: "Could not load older receipts", detail: explain(e) }); }
+    } catch (e) { toast({ kind: "err", title: "Could not load older invoices", detail: explain(e) }); }
   })();
   const saveStep = (st: DeployStep) => {
     localStorage.setItem(`${STORE}.block`, st.block.toString());
@@ -273,14 +273,14 @@ export function App() {
   const openPay = (id: number) => setPayFor(id);
 
   const c: Ctx = {
-    account, chainOk, gated, busy, phase, addrs, setAddrs, shared, usd, market, rows, held, claims, credit, v2, grace, listings, events, eventsLoading, loading, eventsOk, total, loadOlder, saveStep, resetDeployment,
-    canMint, issuer, usdBal, usdRaw, native, nativeLoading, nativeError, log, note, run, ready, refresh, setTab, connect: connectWallet, judgeLink,
+    account, chainOk, gated, busy, phase, addrs, setAddrs, shared, usd, market, rows, held, claims, listings, events, eventsLoading, loading, eventsOk, total, loadOlder, saveStep, resetDeployment,
+    usdBal, usdRaw, native, nativeLoading, nativeError, log, note, run, ready, refresh, setTab, connect: connectWallet, judgeLink,
     walletName: selected()?.name ?? "Wallet", openPay, param: (k) => params[k] ?? "", switchNetwork: switchNet,
   };
 
   const payRow = rows.find((r) => r.id === payFor);
   // settle() takes exactly the face value: the amount is fixed by the terms, never typed
-  const payBlock = !payRow ? "" : payRow.settle.settled ? "This invoice is already paid." : !(payRow.settle.faceValue > 0n) ? "This receipt has no payment terms yet." : "";
+  const payBlock = !payRow ? "" : payRow.redeemed ? "The issuer removed this invoice, so it cannot be paid." : payRow.settle.settled ? "This invoice is already paid." : "";
 
   const publicProfile = tab === "profile" && /^0x[0-9a-fA-F]{40}$/.test(params.profile ?? "");
   const needsWallet = tab !== "dashboard" && tab !== "issue" && tab !== "trade" && tab !== "explore" && tab !== "verify" && tab !== "pay" && !publicProfile;
@@ -347,7 +347,7 @@ export function App() {
           </div>
           <nav className="top-right">
             <div className="top-verify-wrap">
-            <button type="button" className={`top-verify ${tab === "verify" || qvOpen ? "on" : ""}`} aria-current={tab === "verify" ? "page" : undefined} aria-expanded={qvOpen} aria-haspopup="dialog" onClick={() => setQvOpen((v) => !v)}><TabIco t="verify" /><span>Verify a receipt</span><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6" /></svg></button>
+            <button type="button" className={`top-verify ${tab === "verify" || qvOpen ? "on" : ""}`} aria-current={tab === "verify" ? "page" : undefined} aria-expanded={qvOpen} aria-haspopup="dialog" onClick={() => setQvOpen((v) => !v)}><TabIco t="verify" /><span>Verify an invoice</span><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6" /></svg></button>
             <QuickVerify open={qvOpen} onClose={() => setQvOpen(false)} rows={rows} onGo={(id) => { setQvOpen(false); setTab("verify", { id: String(id) }); }} onFull={() => { setQvOpen(false); setTab("verify"); }} />
             </div>
             <button type="button" className={`top-icon ${tab === "history" ? "on" : ""}`} aria-label="History" aria-current={tab === "history" ? "page" : undefined} title="History" onClick={() => setTab("history")}><TabIco t="history" /></button>
@@ -387,7 +387,7 @@ export function App() {
             <span>{account ? "Wallet connected" : "Read-only mode"}</span>
           </div>
           {tab === "explore" && addrs && <button className="btn sm ph-act" onClick={() => void navigator.clipboard?.writeText(judgeLink).then(() => toast({ kind: "ok", title: "Deployment link copied", detail: "Opens this contract." })).catch(() => toast({ kind: "err", title: "Copy failed", detail: "Your browser could not access the clipboard." }))}><Ico n="link" /> Copy deployment link</button>}
-          {tab === "issue" && <div className="quick-route"><span><i>01</i> Connect wallet</span><b>→</b><span><i>02</i> Check Portaldot &amp; gas</span><b>→</b><span><i>03</i> Create a receipt</span>{!account ? <button onClick={connectWallet}>Connect wallet <Ico n="arrow" /></button> : <a href="#wizard">Start issuing <Ico n="arrow" /></a>}</div>}
+          {tab === "issue" && <div className="quick-route"><span><i>01</i> Connect wallet</span><b>→</b><span><i>02</i> Check Portaldot &amp; gas</span><b>→</b><span><i>03</i> Create an invoice</span>{!account ? <button onClick={connectWallet}>Connect wallet <Ico n="arrow" /></button> : <a href="#wizard">Start issuing <Ico n="arrow" /></a>}</div>}
         </div>
 
         {(notice || wallet.embedded) && <p className="banner" role="status">{notice || "Wallets cannot attach inside an embedded preview. Open this page in a full browser tab."}</p>}
@@ -440,15 +440,17 @@ export function App() {
         {payRow && (
           <>
             <div className="tags"><SettleBadge r={payRow} /></div>
-            <p className="muted">Anyone can pay. The payment is exactly the face value, no more and no less; the receipt is then marked settled and every share becomes a pro-rata payout ticket. Payment is final.</p>
+            <p className="muted">Anyone can pay. The payment is exactly the face value, no more and no less; the invoice is then marked settled and each share holder can claim their pro-rata part. Payment is final.</p>
+            <p className="market-risk" role="note"><b>Anyone can create an invoice.</b> Pay only if this issuer is the one you owe: the money goes to whoever holds the shares and cannot be refunded.</p>
             <dl className="facts">
               <div><dt>Kind</dt><dd>{KINDS[payRow.kind]}</dd></div>
+              <div><dt><Term k="issuer">Issuer</Term></dt><dd>{payRow.depositor ? <Addr a={payRow.depositor} /> : "Unknown"}</dd></div>
               <div><dt><Term k="face">Face value</Term></dt><dd className="num">{`${fmt(payRow.settle.faceValue, payRow.settle.decimals)} ${payRow.settle.symbol}`}</dd></div>
-              <div><dt><Term k="share">Shares</Term></dt><dd className="num">{fmtShares(payRow.supply)}</dd></div>
+              <div><dt><Term k="share">Shares</Term></dt><dd className="num">{fmtShares(issuedSupply(payRow))} issued</dd></div>
               <div><dt>Paid in</dt><dd>{PAY_SYMBOL} (native)</dd></div>
               <div><dt>Amount to pay</dt><dd className="num"><b>{`${fmt(payRow.settle.faceValue, payRow.settle.decimals)} ${PAY_SYMBOL}`}</b></dd></div>
             </dl>
-            <span className="muted">The amount is fixed by the receipt's terms; the app always sends exactly this amount.</span>
+            <span className="muted">The amount is fixed by the invoice's terms; the app always sends exactly this amount.</span>
             <button className="btn primary block" disabled={Boolean(busy) || gated || !account || Boolean(payBlock)} onClick={() => void run("settle", async () => {
               if (payBlock) throw new Error(payBlock);
               const { hash, value } = await settle(ready(), addrs!.vault, payRow.id); // sends exactly the on-chain face value

@@ -67,7 +67,7 @@ export function Profile({ c }: { c: Ctx }) {
     buyById.set(e.id, { shares: prev.shares + (e.amount ?? 0n), cost: prev.cost + (e.value ?? 0n) });
   }
   const roleIssuer = issuerIds.size > 0;
-  const roleInvestor = buys.length > 0 || (isOwner && c.rows.some((r) => r.fraction && (c.held.get(r.id) ?? 0n) > 0n));
+  const roleInvestor = buys.length > 0 || (isOwner && c.rows.some((r) => (c.held.get(r.id) ?? 0n) > 0n));
   const issued = [...issuerIds].sort((a, b) => b - a);
   const bought = [...buyById.entries()].sort((a, b) => b[0] - a[0]);
   const hashFor = (id: number, kind: ChainEvent["kind"]) => c.events.find((e) => e.id === id && e.kind === kind && e.actors.some((a) => same(a, target)));
@@ -101,8 +101,7 @@ export function Profile({ c }: { c: Ctx }) {
     if (redeemedIds.has(id)) return "Redeemed";
     if (settlements.has(id) || row?.settle.settled) return "Settled";
     if (c.listings.some((l) => l.receiptId === id && l.remaining > 0n)) return "Trading";
-    if (row?.fraction || events.some((e) => e.kind === "lock" && e.id === id)) return "Locked";
-    return "Minted";
+    return "Open";
   };
   if (!target) return <section className="card"><h2>Connect a wallet to view your profile</h2><button className="btn primary" onClick={c.connect}>Connect wallet</button></section>;
 

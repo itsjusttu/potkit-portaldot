@@ -1,10 +1,10 @@
-/* Display formatting for share amounts (ERC-20 shares have 18 decimals and can be bought in fractions, so the
-   exact value is long: 487.888888888888888889). Pure bigint maths, no viem or React, so it can be unit tested.
-   Only for showing numbers: anything that is sent in a transaction, typed into an input or exported keeps the exact value. */
+/* Display formatting for share amounts. PotKit shares are whole numbers (decimals = 0, the default); the helpers also
+   format amounts with decimals. Pure bigint maths, no viem or React, so it can be unit tested. Only for showing numbers:
+   anything that is sent in a transaction, typed into an input or exported keeps the exact value. */
 
 /** Shares for display: 2 decimals from 1 share up, 4 below it, thousands grouped, trailing zeros dropped.
     A non-zero amount that would round to 0 shows as "<0.0001". The exact value stays available to callers (tooltips, copy). */
-export function fmtShares(raw: bigint, decimals = 18): string {
+export function fmtShares(raw: bigint, decimals = 0): string {
   if (raw === 0n) return "0";
   const neg = raw < 0n, a = neg ? -raw : raw, sign = neg ? "-" : "";
   const dp = Math.min(decimals, a >= 10n ** BigInt(decimals) ? 2 : 4);
@@ -19,7 +19,7 @@ export function fmtShares(raw: bigint, decimals = 18): string {
 
 /** fmtShares with "≈ " in front when the shown number is rounded (49.9999 shows "≈ 50"), so a rounded-up whole number
     is not read as exact next to an exact payout. The exact value still belongs in a tooltip. */
-export function approxShares(raw: bigint, decimals = 18): string {
+export function approxShares(raw: bigint, decimals = 0): string {
   const shown = fmtShares(raw, decimals);
   if (raw === 0n || shown.startsWith("<") || shown.startsWith("-<")) return shown;
   const a = raw < 0n ? -raw : raw;
@@ -38,4 +38,4 @@ export function eventText(e: EventLike): string {
 
 /** "share" when the amount is shown as exactly 1 (so 1.004 and 0.99999 read "1 share", like `fmtShares` prints them), "shares" otherwise
     (zero and fractions read as plural: 0.5 shares). */
-export const shareUnit = (raw: bigint, decimals = 18): "share" | "shares" => (fmtShares(raw, decimals) === "1" ? "share" : "shares");
+export const shareUnit = (raw: bigint, decimals = 0): "share" | "shares" => (fmtShares(raw, decimals) === "1" ? "share" : "shares");

@@ -7,10 +7,12 @@ export type NetworkCosts = {
   perItem: number;
   /** about one new storage slot */
   slot: number;
-  /** deploying PotKit (4,381 bytes) */
+  /** size of PotKit's runtime code */
+  bytes: number;
+  /** deploying PotKit */
   deploy: number;
-  /** the first mint on a fresh kit */
-  mint: number;
+  /** creating one invoice */
+  invoice: number;
   /** where the figures come from, in words */
   basis: string;
   /** one sentence for the landing page: what the deploy figure is */
@@ -29,6 +31,8 @@ export type NetworkEntry = {
   kit: string;
   /** block of the kit's deploy transaction (null while there is no kit) */
   kitBlock: number | null;
+  /** the only issuer whose invoice the landing page shows */
+  issuer: string;
   costs: NetworkCosts;
 };
 
@@ -46,6 +50,7 @@ export type ResolvedNetwork = {
   nodeWs: string;
   kit: string;
   kitBlock: number | null;
+  issuer: string;
   costs: NetworkCosts;
 };
 

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { fmt, KINDS, type Row } from "../lib/chain";
+import { fmt, KINDS, short, type Row } from "../lib/chain";
 import { NETWORK, TOKEN } from "../lib/network";
 import { blockLink } from "../lib/netconfig.js";
 
@@ -15,7 +15,7 @@ export function txBlock(c: { account: string; gated: boolean; busy: string }) {
   if (c.busy) return "Another transaction is waiting for your wallet.";
   return "";
 }
-/** Receipts the visitor follows; kept in this browser only and shared by Explore and Trade. */
+/** Invoices the visitor follows; kept in this browser only and shared by Explore and Trade. */
 const WATCH = "potkit.watch";
 const readWatch = () => { try { return new Set<number>((JSON.parse(localStorage.getItem(WATCH) ?? "[]") as number[]).filter(Number.isInteger)); } catch { return new Set<number>(); } };
 export function useWatch() {
@@ -24,7 +24,7 @@ export function useWatch() {
   return { ids, has: (id: number) => ids.has(id), toggle };
 }
 export const WatchBtn = ({ on, id, onToggle }: { on: boolean; id: number; onToggle: () => void }) => (
-  <button type="button" className={`watch-btn ${on ? "on" : ""}`} aria-pressed={on} aria-label={on ? `Stop watching receipt ${id}` : `Watch receipt ${id}`} title={on ? "Watching" : "Watch"} onClick={(e) => { e.stopPropagation(); onToggle(); }}>
+  <button type="button" className={`watch-btn ${on ? "on" : ""}`} aria-pressed={on} aria-label={on ? `Stop watching invoice ${id}` : `Watch invoice ${id}`} title={on ? "Watching" : "Watch"} onClick={(e) => { e.stopPropagation(); onToggle(); }}>
     <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill={on ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" /></svg>
   </button>
 );
@@ -39,11 +39,12 @@ export const Why =({ text }: { text: string }) => (text ? <small className="why"
 
 /** Plain-language definitions shown next to the terms a new user meets first. */
 export const GLOSSARY = {
-  receipt: ["Receipt", "An ERC-721 token that records one issuer-provided claim: kind, note and terms. PotKit does not verify the invoice behind it."],
-  face: ["Face value", `The amount the debtor is expected to pay, in ${TOKEN}. Settling requires paying at least this amount.`],
-  share: ["Share", "One of a fixed number of ERC-20 tokens created when a receipt is locked. Every share gets an equal part of the settlement."],
-  settle: ["Settle", `Paying the receipt in ${TOKEN}. Anyone can settle; the payment goes into a pool for share holders and cannot be undone.`],
-  claim: ["Claim", "Withdrawing your pro-rata part of a settled receipt's pool to your wallet."],
+  receipt: ["Invoice", "An on-chain record of one issuer-provided claim: note, face value, due date and number of shares. PotKit does not verify the invoice behind it."],
+  issuer: ["Issuer", "The wallet that created the invoice. Anyone can create one, so check that this address is who you expect."],
+  face: ["Face value", `The amount the debtor is expected to pay, in ${TOKEN}. Settling takes exactly this amount.`],
+  share: ["Share", "One of a fixed number of whole shares recorded by PotKit when the invoice is created. Every share gets an equal part of the payment."],
+  settle: ["Settle", `Paying the invoice in ${TOKEN}. Anyone can settle; the payment goes into a pool for share holders and cannot be undone.`],
+  claim: ["Claim", "Withdrawing your pro-rata part of a paid invoice to your wallet."],
   apr: ["Est. APR", "An annualised estimate from price, face value and due date, assuming full payment on time. It is not a promised return."],
   discount: ["Discount", "How far the share price is below face value per share. A bigger discount is a lower price, not a safer claim."],
 } as const;
@@ -76,18 +77,17 @@ export function Term({ k, children }: { k: keyof typeof GLOSSARY; children?: Rea
   );
 }
 
-const STATUS_CLASS: Record<Row["status"], string> = { Free: "", Pending: "lock", "Due soon": "warn", Overdue: "bad", Settled: "paid" };
+const STATUS_CLASS: Record<Row["status"], string> = { Pending: "lock", "Due soon": "warn", Overdue: "bad", Settled: "paid", Redeemed: "paid" };
 /** One date style for the whole app: 21 Nov 2026 (fixed locale, so it never follows the browser language). */
 export const fmtDate = (d: Date) => d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 export const fmtDay = (d: Date) => d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
 export const day = (ts: number) => fmtDate(new Date(ts * 1000));
 
 export function SettleBadge({ r, terms = true }: { r: Row; terms?: boolean }) {
-  if (!r.fraction) return <span className="tag">free</span>;
   return (
     <>
-      <span className={`tag ${STATUS_CLASS[r.status]}`}>{r.status}{r.dueDate && !r.settle.settled ? ` · ${day(r.dueDate)}` : ""}</span>
-      {terms && (r.settle.settled
+      <span className={`tag ${STATUS_CLASS[r.status]}`}>{r.status}{r.dueDate && !r.settle.settled && !r.redeemed ? ` · ${day(r.dueDate)}` : ""}</span>
+      {terms && !r.redeemed && (r.settle.settled
         ? <span className="tag paid">paid {fmt(r.settle.amount, r.settle.decimals)} {r.settle.symbol}</span>
         : r.settle.faceValue > 0n && <span className="tag">due {fmt(r.settle.faceValue, r.settle.decimals)} {r.settle.symbol}</span>)}
     </>
@@ -96,11 +96,31 @@ export function SettleBadge({ r, terms = true }: { r: Row; terms?: boolean }) {
 
 export const pct = (x: number, digits = 1) => `${(x * 100).toLocaleString("en-US", { maximumFractionDigits: digits, minimumFractionDigits: digits })}%`;
 
-/** Live preview of the receipt NFT (same fields the on-chain tokenURI exposes). */
+/** Who issued an invoice, shown wherever an invoice is shown: anyone can create one. */
+export const issuerName = (r: Pick<Row, "depositor">, account = "") => !r.depositor ? "unknown issuer" : account && r.depositor.toLowerCase() === account.toLowerCase() ? "you" : short(r.depositor);
+
+/** "All issuers" or one address; the choices are the issuers of the loaded invoices. */
+export function IssuerFilter({ rows, value, onChange, account }: { rows: Row[]; value: string; onChange: (v: string) => void; account: string }) {
+  const counts = new Map<string, number>();
+  for (const r of rows) if (r.depositor) counts.set(r.depositor.toLowerCase(), (counts.get(r.depositor.toLowerCase()) ?? 0) + 1);
+  const chosen = value.toLowerCase();
+  if (/^0x[0-9a-f]{40}$/.test(chosen) && !counts.has(chosen)) counts.set(chosen, 0); // a link can name an issuer with nothing loaded
+  return (
+    <label className="tb-sort"><span>Issuer</span>
+      <select value={chosen} onChange={(e) => onChange(e.target.value)} aria-label="Filter by issuer address">
+        <option value="">All issuers</option>
+        {[...counts].sort((a, b) => b[1] - a[1]).map(([a, n]) => <option key={a} value={a}>{issuerName({ depositor: a as `0x${string}` }, account)} · {a.slice(0, 10)}… ({n})</option>)}
+      </select>
+    </label>
+  );
+}
+export const byIssuer = (r: Pick<Row, "depositor">, issuer: string) => !issuer || (r.depositor || "").toLowerCase() === issuer.toLowerCase();
+
+/** Live preview of the invoice as it will be recorded. */
 export function ReceiptArt({ id, kind, note, face, due, supply, stage }: { id?: number; kind: number; note: string; face: string; due: string; supply: string; stage: string }) {
   const lines = note.match(/.{1,30}(\s|$)/g)?.slice(0, 2).map((s) => s.trim()) ?? [""];
   return (
-    <svg className="rart" viewBox="0 0 340 220" role="img" aria-label={`Receipt preview: ${KINDS[kind]} ${note}`}>
+    <svg className="rart" viewBox="0 0 340 220" role="img" aria-label={`Invoice preview: ${KINDS[kind]} ${note}`}>
       <defs>
         <linearGradient id="rg" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stopColor="#242424" /><stop offset="1" stopColor="#080808" /></linearGradient>
         <pattern id="rgrid" width="14" height="14" patternUnits="userSpaceOnUse"><path d="M14 0H0v14" fill="none" stroke="rgba(255,255,255,.09)" /></pattern>
@@ -109,7 +129,7 @@ export function ReceiptArt({ id, kind, note, face, due, supply, stage }: { id?: 
       <rect width="340" height="220" fill="url(#rgrid)" />
       <rect x=".5" y=".5" width="339" height="219" fill="none" stroke="rgba(255,255,255,.18)" />
       <path d="M12 12h18M12 12v18M328 12h-18M328 12v18M12 208h18M12 208v-18M328 208h-18M328 208v-18" stroke="#999999" strokeWidth="1.5" fill="none" />
-      <text x="24" y="40" className="ra-k">POTKIT RECEIPT · {KINDS[kind].toUpperCase()}</text>
+      <text x="24" y="40" className="ra-k">POTKIT INVOICE · {KINDS[kind].toUpperCase()}</text>
       <text x="316" y="40" textAnchor="end" className="ra-id">{id ? `#${id}` : "#—"}</text>
       <text x="24" y="78" className="ra-t">{lines[0] || "Untitled invoice"}</text>
       {lines[1] && <text x="24" y="100" className="ra-t">{lines[1]}</text>}
@@ -118,7 +138,7 @@ export function ReceiptArt({ id, kind, note, face, due, supply, stage }: { id?: 
       <text x="132" y="146" className="ra-l">DUE</text><text x="132" y="168" className="ra-v">{due || "—"}</text>
       <text x="232" y="146" className="ra-l">SHARES</text><text x="232" y="168" className="ra-v">{supply || "—"}</text>
       <text x="24" y="186" className="ra-s" textLength={stage.length > 30 ? 292 : undefined} lengthAdjust="spacingAndGlyphs">● {stage}</text>
-      <text x="24" y="201" className="ra-l">PORTALDOT V3 · ERC-721</text>
+      <text x="24" y="201" className="ra-l">PORTALDOT V3</text>
     </svg>
   );
 }
@@ -127,7 +147,7 @@ export function ReceiptArt({ id, kind, note, face, due, supply, stage }: { id?: 
 export const N = ({ l, children }: { l: boolean; children: ReactNode }) => (l ? <span className="skel kpi-skel" aria-label="Loading" /> : <>{children}</>);
 
 // ---------------- v21: hologram paper receipt (Explore + Portfolio) ----------------
-const STAMP: Record<Row["status"], [string, string]> = { Free: ["DRAFT", "draft"], Pending: ["OPEN", "open"], "Due soon": ["DUE SOON", "open"], Overdue: ["OVERDUE", "late"], Settled: ["PAID", "paid"] };
+const STAMP: Record<Row["status"], [string, string]> = { Pending: ["OPEN", "open"], "Due soon": ["DUE SOON", "open"], Overdue: ["OVERDUE", "late"], Settled: ["PAID", "paid"], Redeemed: ["REDEEMED", "paid"] };
 const noTilt = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** Paper-receipt card with torn edge, barcode, status stamp and a foil layer that follows the pointer.
  *  `facts` = [label, value] pairs; `bar` = 0..1 progress with its label; `children` = action buttons (unchanged handlers). */
@@ -143,7 +163,7 @@ export function PaperReceipt({ r, amount, facts, bar, children, actionsInside = 
   const [defaultStamp, defaultTone] = STAMP[r.status];
   const stamp = stampLabel ?? defaultStamp;
   const tone = stampTone ?? defaultTone;
-  const badge = statusLabel ?? (r.status === "Free" ? "Not locked" : r.status);
+  const badge = statusLabel ?? r.status;
   return (
     <div className="prc-wrap">
       <div ref={ref} className={`prc prc-${tone} ${actionsInside ? "prc-has-inner-acts" : ""} ${className}`} onPointerMove={move} onPointerLeave={reset} onPointerUp={(e) => { if (e.pointerType !== "mouse") reset(); }}>

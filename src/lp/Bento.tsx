@@ -1,8 +1,8 @@
 import type { CSSProperties, ReactNode } from "react";
-import { SNAPSHOT, type Live } from "./useLive";
+import type { Live } from "./useLive";
 import { IS_TESTNET, TOKEN } from "../lib/network";
 
-/* The pinned "Live on testnet" block: three panels (Receipts, Market, Settlement) that follow the scroll. Every figure and
+/* The pinned "Live on testnet" block: three panels (Invoices, Market, Settlement) that follow the scroll. Every figure and
    every chart point comes from the chain through useLive; while the read is running the cards show skeletons, and when a
    read fails they show a dash. The text on the left cards is plain description, not data. */
 
@@ -66,12 +66,12 @@ export function Bento({ live, idx, panels }: { live: Live; idx: number; panels: 
   const groups: ReactNode[] = [
     // 1 · receipts
     <div key="r" className="lp-pg" data-ac="navy">
-      <article className="lp-bc big"><span>Receipts minted</span>{num(live.receipts, loading)}<i className="lp-cap">Transactions on the contract over time, cumulative</i>
+      <article className="lp-bc big"><span>Invoices created</span>{num(live.receipts, loading)}<i className="lp-cap">Transactions on the contract over time, cumulative</i>
         {s ? <DotChart values={s.tx} on={idx === 0} label={`State-changing transactions, cumulative: ${last(s.tx)} by the last day`} /> : <Empty loading={loading} />}
       </article>
-      <article className="lp-bc"><span>State-changing transactions</span><b key={live.txs ?? SNAPSHOT?.txs ?? "none"} className="num flash">{live.txs ?? SNAPSHOT?.txs ?? "—"}</b><small>{live.txsLive ? `Counted from the event logs just now.${IS_TESTNET ? " All from two wallets, both the builder's." : ""}` : SNAPSHOT ? `Snapshot, counted ${SNAPSHOT.date}. All from two wallets, both the builder's.` : "Counted from the event logs once they are read."}</small></article>
-      <article className="lp-bc"><span>Receipts by status</span>
-        <div className="lp-tiles" aria-label="Receipts by status">{live.rows.length ? live.rows.map((r) => <i key={r.id} className={`lp-tile ${tone(r.status)}`} title={`Receipt #${r.id}: ${r.status}`}><b className="num">#{r.id}</b></i>) : <Empty loading={loading} />}</div>
+      <article className="lp-bc"><span>State-changing transactions</span><b key={live.txs ?? "none"} className="num flash">{live.txs ?? "—"}</b><small>{live.txsLive ? "Counted from the event logs just now." : "Counted from the event logs once they are read."}</small></article>
+      <article className="lp-bc"><span>Invoices by status</span>
+        <div className="lp-tiles" aria-label="Invoices by status">{live.rows.length ? live.rows.map((r) => <i key={r.id} className={`lp-tile ${tone(r.status)}`} title={`Invoice #${r.id}: ${r.status}`}><b className="num">#{r.id}</b></i>) : live.rowsRead ? <div className="lp-chart-empty">No open or settled invoices on the contract right now.</div> : <Empty loading={loading} />}</div>
         <small>Open, settled or overdue, read from the contract now.</small></article>
     </div>,
     // 2 · market
@@ -87,8 +87,8 @@ export function Bento({ live, idx, panels }: { live: Live; idx: number; panels: 
       <article className="lp-bc big"><span>{TOKEN} paid by debtors</span>{num(live.settledTotal, loading)}<i className="lp-cap">Debtor payments over time, cumulative {TOKEN}, all cycles</i>
         {s ? <LineChart values={s.settled} on={idx === 2} label={`Cumulative ${TOKEN} paid by debtors: ${n2(last(s.settled))} by the last day`} /> : <Empty loading={loading} />}
       </article>
-      <article className="lp-bc"><span>Receipts settled now</span>{num(live.rows.length ? settled : null, loading)}<small>Paid in full, current cycle.</small></article>
-      <article className="lp-bc"><span>Past due and unpaid</span>{num(live.rows.length ? overdue : null, loading, overdue ? "late" : "")}<small>Nothing is collected automatically: holders are paid only when the debtor pays.</small></article>
+      <article className="lp-bc"><span>Invoices settled now</span>{num(live.rowsRead ? settled : null, loading)}<small>Paid in full, current cycle.</small></article>
+      <article className="lp-bc"><span>Past due and unpaid</span>{num(live.rowsRead ? overdue : null, loading, overdue ? "late" : "")}<small>Nothing is collected automatically: holders are paid only when the debtor pays.</small></article>
     </div>,
   ];
   return (

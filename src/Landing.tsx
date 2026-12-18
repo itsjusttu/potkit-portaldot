@@ -37,19 +37,19 @@ function HeroVideo() {
   return <video ref={ref} src={small ? city1280 : city1920} poster={poster} muted loop playsInline autoPlay preload="auto" aria-hidden />;
 }
 
-const MARQUEE = ["Portaldot V3", "ERC-721 receipt", "ERC-20 shares", "Escrow market", `Native ${TOKEN}`, "On-chain verify", `Chain ${NETWORK.id}`, "One hand-written Yul contract", "Open source"];
-const STATEMENT = "PotKit turns an unpaid invoice into a receipt and tradeable shares on Portaldot V3. When the debtor pays, every holder is paid pro-rata, on-chain.";
+const MARQUEE = ["Portaldot V3", "On-chain invoice", "Fixed-price shares", "Escrow market", `Native ${TOKEN}`, "On-chain verify", `Chain ${NETWORK.id}`, "One hand-written Yul contract", "Open source"];
+const STATEMENT = "PotKit turns an unpaid invoice into shares you can sell on Portaldot V3. When the debtor pays, every holder claims a pro-rata part, on-chain.";
 
 const STEPS: { t: string; d: string; state: string; line: string; fill: number }[] = [
-  { t: "Tokenise", d: "Mint the invoice as an ERC-721 receipt, then lock it with a face value and a due date. A fixed supply of ERC-20 shares is issued to you.", state: "Minted", line: "Receipt created and locked in the contract", fill: 12 },
+  { t: "Issue", d: "Record the invoice with a face value and a due date in one transaction. A fixed number of shares is issued to you.", state: "Issued", line: "Invoice recorded in the contract", fill: 12 },
   { t: "List", d: "Offer shares at a discount on the escrow market. You choose how many shares and at what price.", state: "Listed", line: "Shares offered at a discount", fill: 30 },
   { t: "Buy shares", d: `Investors pay native ${TOKEN} for any amount of shares, a whole listing or a part of it. The seller is paid at once.`, state: "Trading", line: "Shares bought, seller paid at once", fill: 52 },
-  { t: "Debtor settles", d: "The debtor pays at least the face value into the contract. Anyone can pay, once.", state: "Settled", line: "Face value paid into the contract", fill: 76 },
-  { t: "Holders claim", d: "Each holder burns shares and claims their pro-rata part. Nothing is paid out until the debtor pays.", state: "Claimed", line: "Pro-rata payouts claimed", fill: 100 },
+  { t: "Debtor settles", d: "The debtor pays exactly the face value into the contract. Anyone can pay, once.", state: "Settled", line: "Face value paid into the contract", fill: 76 },
+  { t: "Holders claim", d: "Each holder claims their pro-rata part. Nothing is paid out until the debtor pays.", state: "Claimed", line: "Pro-rata payouts claimed", fill: 100 },
 ];
 
 const LIMITS: [string, string][] = [
-  ["Invoices are not verified", "The issuer enters the invoice details. PotKit does not check that the invoice or the debtor is real."],
+  ["Invoices are not verified", "Anyone can create an invoice. PotKit does not check that the invoice or the debtor is real, so check the issuer address."],
   ["Payment is not guaranteed", "Buying shares is a credit risk on the issuer and the debtor. If the debtor does not pay, holders are not paid."],
   IS_TESTNET
     ? ["Testnet only", "Everything runs on the Portaldot V3 testnet with test tokens that have no value."]
@@ -86,9 +86,9 @@ export function Landing() {
   });
 
   const PANELS = [
-    { id: "receipts", title: "Receipts", blurb: "Each invoice becomes an ERC-721 receipt, locked in the contract with a face value and a due date. A fixed supply of ERC-20 shares is issued against it.", cta: ["Explore receipts", tab("explore")] as [string, string] },
+    { id: "receipts", title: "Invoices", blurb: "Each invoice is recorded in the contract with its issuer, face value, due date and a fixed number of shares.", cta: ["Explore invoices", tab("explore")] as [string, string] },
     { id: "market", title: "Market", blurb: `Shares are listed at a discount on an escrow market and bought in native ${TOKEN}. Sellers set the price; buyers can take any amount.`, cta: ["Open the market", tab("trade")] as [string, string] },
-    { id: "settle", title: "Settlement", blurb: "The debtor pays the contract and each holder claims a pro-rata part. Until then nothing is paid, and nothing is guaranteed.", cta: ["Verify a receipt", tab("verify")] as [string, string] },
+    { id: "settle", title: "Settlement", blurb: "The debtor pays the contract and each holder claims a pro-rata part. Until then nothing is paid, and nothing is guaranteed.", cta: ["Verify an invoice", tab("verify")] as [string, string] },
   ];
   const r = live.receipt;
   const cur = STEPS[step]!;
@@ -109,7 +109,7 @@ export function Landing() {
               <p className="lp-sub">Invoice financing for small businesses, on-chain.</p>
               <div className="lp-cta">
                 <a className="lp-btn solid lg" href={launch}>Launch App</a>
-                <a className="lp-btn ghost lg" href={tab("verify", "&id=1")}>See a live receipt</a>
+                <a className="lp-btn ghost lg" href={tab("verify", "&id=1")}>See a live invoice</a>
               </div>
               <p className="lp-fine">{IS_TESTNET ? "Testnet demo." : "Unaudited software."} Invoice details are provided by the issuer and not verified; payment is not guaranteed.</p>
             </div>
@@ -127,7 +127,7 @@ export function Landing() {
         </section>
         <section className="lp-stmt-m lp-rv"><div className="lp-wrap"><p>{STATEMENT}</p><p className="lp-fine2">Invoice details come from the issuer and are not verified. Payment is not guaranteed.</p></div></section>
 
-        {/* pinned block: Receipts, Market, Settlement. Cards and charts change with the scroll; all figures are read from the chain. */}
+        {/* pinned block: Invoices, Market, Settlement. Cards and charts change with the scroll; all figures are read from the chain. */}
         <section className="lp-pin" id="testnet" ref={pinRef}>
           <div className="lp-pin-in">
             <div className="lp-wrap">
@@ -141,12 +141,12 @@ export function Landing() {
           </div>
         </section>
 
-        {/* a real receipt and where to check it */}
+        {/* a real invoice and where to check it */}
         <section className="lp-sec lp-alt" ref={proofRef}>
           <div className="lp-wrap lp-live">
-            <article className="lp-receipt lp-rv" aria-label="A receipt read from the chain">
+            <article className="lp-receipt lp-rv" aria-label="An invoice read from the chain">
               {r ? <>
-                <header><span className="num">Receipt #{r.id}</span><i className={`lp-chip ${statusClass(r.status)}`}>{r.status === "Pending" ? "Open" : r.status}</i></header>
+                <header><span className="num">Invoice #{r.id}</span><i className={`lp-chip ${statusClass(r.status)}`}>{r.status === "Pending" ? "Open" : r.status}</i></header>
                 <h3>{r.note || r.kind}</h3>
                 <dl>
                   <div><dt>Kind</dt><dd>{r.kind}</dd></div>
@@ -154,21 +154,21 @@ export function Landing() {
                   <div><dt>Shares issued</dt><dd className="num">{r.shares}</dd></div>
                   <div className="big"><dt>Face value</dt><dd className="num">{r.face}</dd></div>
                 </dl>
-                <a className="lp-link" href={tab("verify", `&id=${r.id}`)}>Verify this receipt on-chain<span aria-hidden> →</span></a>
+                <a className="lp-link" href={tab("verify", `&id=${r.id}`)}>Verify this invoice on-chain<span aria-hidden> →</span></a>
               </> : live.phase !== "done" ? <div className="lp-skel-card" aria-busy="true"><i /><i /><i /></div> : <>
-                <h3>Verify a receipt</h3>
-                <p className="lp-lead">The receipt could not be read just now. Open the verifier and enter a receipt number, no wallet needed.</p>
+                <h3>Verify an invoice</h3>
+                <p className="lp-lead">No invoice to show here just now. Open the verifier and enter an invoice number, no wallet needed.</p>
                 <a className="lp-link" href={tab("verify")}>Open the verifier<span aria-hidden> →</span></a>
               </>}
             </article>
             <div className="lp-proof lp-rv">
               <p className="lp-eyebrow">Check it yourself</p>
               <h2>The contract is public</h2>
-              <p>{IS_TESTNET ? "Every step of the recorded run, from deploy to redeem, has a transaction hash you can look up." : "Every transaction on the contract has a hash you can look up. There is no recorded run on mainnet yet."}</p>
+              <p>{KIT ? "Every transaction on the contract has a hash you can look up." : "The contract is not deployed on this network yet. Its figures appear here once it is."}</p>
               <dl>
                 <div><dt>Contract</dt><dd className="num">{KIT ? <a href={EVIDENCE} {...ext}>{shortAddr(KIT)}</a> : "Not deployed yet"}</dd></div>
                 <div><dt>Chain</dt><dd className="num">{NETWORK.name} · {NETWORK.id}</dd></div>
-                {IS_TESTNET && <div><dt>Deployed</dt><dd className="num">Block 97421 · 2026-10-19</dd></div>}
+                {NETWORK.kit && NETWORK.kitBlock ? <div><dt>Deployed</dt><dd className="num">Block {NETWORK.kitBlock}</dd></div> : null}
               </dl>
               <a className="lp-link" href={EVIDENCE} {...ext}>{IS_TESTNET ? "Read the evidence table" : "Read the network details"}<span aria-hidden> →</span></a>
             </div>
@@ -184,10 +184,10 @@ export function Landing() {
             </div>
             <ul className="lp-bignums">
               {([
-                [<Count key="a" to={1} />, "Contract", "Receipts, shares, market and settlement together."],
-                [<Count key="b" to={4.4} decimals={1} suffix=" KB" />, "Hand-written Yul", "The whole product, written without a framework: 4,381 bytes of code."],
+                [<Count key="a" to={1} />, "Contract", "Invoices, shares, market and settlement together."],
+                [<Count key="b" to={NETWORK.costs.bytes / 1000} decimals={1} suffix=" KB" />, "Hand-written Yul", `The whole product, written without a framework: ${NETWORK.costs.bytes.toLocaleString("en-US")} bytes of code.`],
                 [<Count key="c" to={Math.round(NETWORK.costs.deploy)} />, `${NETWORK.token} to deploy`, NETWORK.costs.caption],
-                [<Count key="d" to={104} />, "Automated tests", "Run on a local chain with npm test."],
+                [<Count key="d" to={93} />, "Automated tests", "Run on a local chain with npm test."],
               ] as const).map(([n, l, d], i) => (
                 <li key={l} className="lp-rv" style={{ "--d": `${i * 70}ms` } as CSSProperties}><b>{n}</b><div><h3>{l}</h3><p>{d}</p></div></li>
               ))}
@@ -217,10 +217,10 @@ export function Landing() {
             </div>
             <figure className="lp-how-art" ref={artRef}>
               <img src={cityHow} width={1080} height={1350} loading="lazy" decoding="async" alt="" />
-              <figcaption className="lp-doc" aria-label="Illustrative receipt">
+              <figcaption className="lp-doc" aria-label="Illustrative invoice">
                 <span className="lp-tag">Illustrative example · not live data</span>
                 <dl>
-                  <div><dt>Receipt no.</dt><dd className="num">#000</dd></div>
+                  <div><dt>Invoice no.</dt><dd className="num">#000</dd></div>
                   <div><dt>Status</dt><dd><i className={`lp-chip ${step >= 3 ? "ok" : "open"}`}>{cur.state}</i></dd></div>
                   <div><dt>Issuer</dt><dd>Small business</dd></div>
                   <div><dt>Due date</dt><dd className="num">In 60 days</dd></div>
@@ -253,7 +253,7 @@ export function Landing() {
           </picture>
           <div className="lp-hero-shade final" aria-hidden />
           <div className="lp-wrap lp-final-in lp-rv">
-            <h2>See an invoice become a receipt you can verify</h2>
+            <h2>See an invoice you can verify on-chain</h2>
             <p>No wallet is needed to look around. Connect one only to issue, buy or claim.</p>
             <a className="lp-btn solid lg" href={launch}>Launch App</a>
           </div>

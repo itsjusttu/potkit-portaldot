@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import type { Address } from "viem";
-import { fmt, KINDS, units } from "../lib/chain";
+import { fmt, KINDS } from "../lib/chain";
 import { fmtShares } from "../lib/shares";
 import { checkAck, signAck } from "../lib/ack";
 import { Addr, Empty, Ico, toast } from "../AppUi";
-import type { Ctx } from "./ctx";
+import { issuedSupply, type Ctx } from "./ctx";
 import { day, SettleBadge, Term, txBlock, Why } from "./shared";
 import { issuerRecord, parseAck, recordLabel } from "./insights";
 import { TOKEN } from "../lib/network";
@@ -28,15 +28,15 @@ export function Pay({ c }: { c: Ctx }) {
 
   const link = (extra = "") => `${c.judgeLink}&tab=pay&id=${id}${extra}`;
   const copy = (text: string, what: string) => void navigator.clipboard?.writeText(text).then(() => toast({ kind: "ok", title: `${what} copied`, detail: "Paste it into a message to the other party." })).catch(() => toast({ kind: "err", title: "Copy failed", detail: text }));
-  const head = <header className="pay-head"><h1>Pay invoice{Number.isFinite(id) && id > 0 ? ` #${id}` : ""}</h1><p className="muted">A payment page for the debtor. Paying settles the receipt on-chain and every share holder can then claim their part.</p></header>;
+  const head = <header className="pay-head"><h1>Pay invoice{Number.isFinite(id) && id > 0 ? ` #${id}` : ""}</h1><p className="muted">A payment page for the debtor. Paying settles the invoice on-chain and every share holder can then claim their part.</p></header>;
 
   if (!c.addrs) return <div className="pay">{head}<Empty icon="⇄" title="No PotKit deployment loaded" body="Open the full pay link you received; it names the PotKit contract." /></div>;
-  if (!(id > 0)) return <div className="pay">{head}<Empty icon="▤" title="No receipt in this link" body="A pay link ends with &id= and the receipt number. Ask the issuer for the full link."><button className="btn sm" onClick={() => c.setTab("verify")}>Look up a receipt</button></Empty></div>;
-  if (c.loading) return <div className="pay">{head}<p className="muted" role="status">Reading receipt #{id} from Portaldot…</p></div>;
-  if (!r) return <div className="pay">{head}<Empty icon="▤" title={`Receipt #${id} is not in the loaded range`} body="It may not exist on this contract, or it is older than the receipts loaded here."><button className="btn sm" onClick={() => c.setTab("verify", { id: String(id) })}>Verify #{id}</button></Empty></div>;
+  if (!(id > 0)) return <div className="pay">{head}<Empty icon="▤" title="No invoice in this link" body="A pay link ends with &id= and the invoice number. Ask the issuer for the full link."><button className="btn sm" onClick={() => c.setTab("verify")}>Look up an invoice</button></Empty></div>;
+  if (c.loading) return <div className="pay">{head}<p className="muted" role="status">Reading invoice #{id} from Portaldot…</p></div>;
+  if (!r) return <div className="pay">{head}<Empty icon="▤" title={`Invoice #${id} is not in the loaded range`} body="It may not exist on this contract, or it is older than the invoices loaded here."><button className="btn sm" onClick={() => c.setTab("verify", { id: String(id) })}>Verify #{id}</button></Empty></div>;
 
-  const rec = issuerRecord(r.depositor || r.owner, c.rows, c.events);
-  const payBlock = !r.fraction || !(r.settle.faceValue > 0n) ? "The issuer has not locked this receipt with payment terms yet, so it cannot be paid." : r.settle.settled ? "This invoice is already paid." : txBlock(c);
+  const rec = issuerRecord(r.depositor, c.rows, c.events);
+  const payBlock = r.redeemed ? "The issuer removed this invoice, so it cannot be paid." : r.settle.settled ? "This invoice is already paid." : txBlock(c);
   const signBlock = r.settle.settled ? "Already paid; no acknowledgement needed." : "";
   const sign = async () => {
     if (!c.account || !c.addrs) { c.connect(); return; }
@@ -54,17 +54,17 @@ export function Pay({ c }: { c: Ctx }) {
       {head}
       <div className="pay-grid">
         <article className="pay-doc" aria-label={`Invoice ${r.id}`}>
-          <header><span className="pay-doc-id">RECEIPT #{r.id}</span><div className="tags"><SettleBadge r={r} terms={false} /></div></header>
+          <header><span className="pay-doc-id">INVOICE #{r.id}</span><div className="tags"><SettleBadge r={r} terms={false} /></div></header>
           <h2>{r.note || KINDS[r.kind]}</h2>
           <dl className="pay-facts">
             <div><dt>Kind</dt><dd>{KINDS[r.kind]}</dd></div>
-            <div><dt>Issuer</dt><dd>{r.depositor ? <Addr a={r.depositor} /> : <Addr a={r.owner} />}</dd></div>
+            <div><dt>Issuer</dt><dd>{r.depositor ? <Addr a={r.depositor} /> : "Unknown"}</dd></div>
             <div><dt>Issuer record</dt><dd>{recordLabel(rec)}</dd></div>
             <div><dt>Due date</dt><dd className="num">{r.dueDate ? day(r.dueDate) : "No due date"}</dd></div>
-            <div><dt><Term k="share">Shares</Term></dt><dd className="num">{r.fraction ? fmtShares(r.supply) : "Not issued"}</dd></div>
+            <div><dt><Term k="share">Shares</Term></dt><dd className="num">{fmtShares(issuedSupply(r))} issued</dd></div>
             <div><dt>Contract</dt><dd><Addr a={c.addrs.vault} /></dd></div>
           </dl>
-          <p className="pay-scope">Issuer-provided record. PotKit shows what is on-chain; it does not verify the invoice itself.</p>
+          <p className="pay-scope">Anyone can create an invoice on PotKit. It shows what is on-chain and does not verify the invoice itself, so check that the issuer address is the one you owe.</p>
 
           <section className="pay-ack" aria-labelledby="ack-h">
             <h3 id="ack-h">Debtor acknowledgement</h3>
@@ -85,9 +85,9 @@ export function Pay({ c }: { c: Ctx }) {
           <span className="pay-label"><Term k="face">Amount due</Term></span>
           <strong className="pay-amount num">{r.settle.faceValue > 0n ? `${fmt(r.settle.faceValue, r.settle.decimals)} ${TOKEN}` : "—"}</strong>
           <small className="muted">{r.settle.settled ? `Paid ${fmt(r.settle.amount, r.settle.decimals)} ${TOKEN}` : "Exact amount. Anyone can pay."}</small>
-          <button className="btn primary block" disabled={Boolean(payBlock && c.account) || (!c.account && Boolean(r.settle.settled || !r.fraction))} onClick={() => { if (!c.account) { c.connect(); return; } if (c.gated) { c.switchNetwork(); return; } c.openPay(r.id); }}>{r.settle.settled ? "Paid" : !c.account ? "Connect wallet to pay" : "Review and pay"}</button>
+          <button className="btn primary block" disabled={Boolean(payBlock && c.account) || (!c.account && (r.settle.settled || r.redeemed))} onClick={() => { if (!c.account) { c.connect(); return; } if (c.gated) { c.switchNetwork(); return; } c.openPay(r.id); }}>{r.settle.settled ? "Paid" : !c.account ? "Connect wallet to pay" : "Review and pay"}</button>
           <Why text={c.account ? payBlock : ""} />
-          <p className="pay-warn">Payment is final. The app sends exactly the amount due, never more.</p>
+          <p className="pay-warn">Payment is final and cannot be refunded. The app sends exactly the amount due, never more.</p>
           <div className="pay-links">
             <button className="btn sm" onClick={() => copy(link(ack ? `&ack=${ack.sig}&by=${ack.by}` : ""), "Pay link")}><Ico n="link" /> Copy pay link</button>
             <button className="btn sm" onClick={() => c.setTab("verify", { id: String(r.id) })}><Ico n="shield" /> Verify</button>

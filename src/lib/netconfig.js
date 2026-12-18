@@ -1,5 +1,5 @@
 // The ONE place that says which Portaldot network PotKit talks to. Plain, import-free JavaScript (typed in netconfig.d.ts) so
-// the app (src/lib/network.ts), the Vercel functions (api/*), the Node scripts (scripts/set-minter.mjs) and the tests can all read it.
+// the app (src/lib/network.ts), the Vercel functions (api/*), the Node scripts and the tests can all read it.
 //
 // Pick an entry with VITE_NETWORK ("testnet" or "mainnet"). Without it the build is the testnet, exactly as before. The
 // older single-value overrides still work on top of the chosen entry: VITE_CHAIN_ID, VITE_CHAIN_NAME, VITE_NATIVE_SYMBOL,
@@ -22,20 +22,23 @@ export const NETWORKS = {
     rpcUrls: ["https://test-evm-rpc-v3.portaldot.dev"],
     /** Substrate node (explorer links open it in the node console) */
     nodeWs: "wss://test-node-v3.portaldot.dev",
-    /** shared testnet PotKit kit the helper scripts default to (the app itself reads VITE_KIT) */
-    kit: "0x3c26351ad8b9dc7bb4f837c5b921879c35e20fb7",
+    /** shared testnet PotKit the landing page reads (the app itself reads VITE_KIT): the minimal contract, deployed 18 Dec 2026 */
+    kit: "0xE0b17AcE5FF16565C30e08d41667c528478F322A",
     /** block of the kit's deploy transaction: where the landing page starts reading its events */
-    kitBlock: 97421,
+    kitBlock: 952358,
+    /** the only issuer whose invoice the landing page will show (anyone can create one): the project's test wallet */
+    issuer: "0xd1affc3b88e23bcbff209b36267744f8e2035bfb",
     /** What using PotKit costs here. Figures are in `token`; `basis` says where they come from. */
     costs: {
       level: "after the 9 Dec 2026 deposit cut",
       perByte: 0.012, // deposit per byte of contract code (chain constant DepositPerByte)
       perItem: 0.03, // deposit per storage item (chain constant DepositPerItem)
-      slot: 0.8, // one new storage slot, about (estimate: 64 bytes x perByte, plus gas; not measured after the cut)
-      deploy: 72.19, // deploying PotKit (4,381 bytes), measured
-      mint: 1.57, // the first mint on a fresh kit, measured
-      basis: "Measured on the testnet on 9 Dec 2026 (deploy 72.19, first mint 1.57); the per-slot figure is an estimate.",
-      caption: "Measured on the testnet on 9 Dec 2026, after the deposit cut. It was 359 before the cut and 1,386 in the first four-contract design.",
+      slot: 0.7695, // deposit of one new storage slot, from the Balances.Held events of 18 Dec 2026
+      bytes: 1096, // size of PotKit's runtime code
+      deploy: 19.84, // measured: block 952358, 19.72 deposit + 0.12 fee
+      invoice: 2.34, // measured: block 952419, 2.3085 deposit (three slots) + 0.0345 fee
+      basis: "Measured on 18 Dec 2026: deploy in block 952358 (19.72 deposit and 0.12 fee), one invoice in block 952419 (2.31 deposit for three storage slots and 0.03 fee).",
+      caption: "Measured on the testnet on 18 Dec 2026, deposit and fee. The previous contract cost 72.19 to deploy.",
     },
   },
   mainnet: {
@@ -55,17 +58,19 @@ export const NETWORKS = {
     // deployed on mainnet). Until then a mainnet build takes the address from VITE_KIT and the block from VITE_FROM_BLOCK.
     kit: "",
     kitBlock: null,
+    issuer: "",
     costs: {
       // Mainnet (spec 3002) already runs the cut deposit rates, read from its runtime constants on 18 Dec 2026:
       // DepositPerByte 0.012, DepositPerItem 0.03, DepositPerChildTrieItem 0.0015, CodeHashLockup 30%.
       level: "the cut level, as on the testnet since 9 Dec 2026",
       perByte: 0.012,
       perItem: 0.03,
-      slot: 0.8, // estimate, as on the testnet
-      deploy: 72.19, // estimate: the testnet measurement of 9 Dec 2026 (mainnet's own eth_estimateGas said 73.31 on 18 Dec, the testnet's said 73.31 and 72.19 was charged)
-      mint: 1.57, // estimate: the testnet measurement
-      basis: "Estimates from the testnet measurements of 9 Dec 2026, not measured on mainnet: the mainnet runtime has the same deposit rates, and its own eth_estimateGas for the deploy answered 73.31 on 18 Dec 2026, the same as the testnet's estimate before 72.19 was charged there. The first mint was not estimated on mainnet (it needs a deployed kit).",
-      caption: "An estimate from the testnet measurement of 9 Dec 2026 (mainnet has the same deposit rates). It was 359 before the cut and 1,386 in the first four-contract design.",
+      slot: 0.7695, // as measured on the testnet
+      bytes: 1096,
+      deploy: 20.15, // estimate: mainnet's own eth_estimateGas, 18 Dec 2026
+      invoice: 2.34, // as measured on the testnet
+      basis: "Not measured on mainnet: the deploy figure is an estimate (mainnet's own eth_estimateGas, 18 Dec 2026); the slot and invoice figures were measured on the testnet, which has the same deposit rates.",
+      caption: "An estimate (eth_estimateGas, 18 Dec 2026). PotKit's minimal contract is not deployed on mainnet yet.",
     },
   },
 };
@@ -104,6 +109,7 @@ export function resolveNetwork(env = {}, table = NETWORKS) {
     nodeWs: base.nodeWs,
     kit: base.kit,
     kitBlock: base.kitBlock,
+    issuer: base.issuer,
     costs: base.costs,
   };
 }

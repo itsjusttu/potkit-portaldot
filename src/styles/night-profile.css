@@ -58,7 +58,7 @@ html[data-route="app"] .pr-li-t { display: grid; gap: .15rem; min-width: 0; }
 html[data-route="app"] .pr-li-t b { color: #fff; font-weight: 500; font-size: .92rem; overflow-wrap: anywhere; }
 html[data-route="app"] .pr-li-t small { color: #8A929E; font-size: .78rem; }
 html[data-route="app"] .pr-st { display: inline-flex; align-items: center; min-height: 26px; padding: 0 .75rem; border: 1px solid var(--line-strong); border-radius: 999px; color: #E3E1DD; font-size: .76rem; font-weight: 600; white-space: nowrap; }
-html[data-route="app"] .pr-st.st-trading, html[data-route="app"] .pr-st.st-locked { color: var(--n-info); border-color: rgba(142,162,255,.45); background: rgba(142,162,255,.1); }
+html[data-route="app"] .pr-st.st-trading, html[data-route="app"] .pr-st.st-open { color: var(--n-info); border-color: rgba(142,162,255,.45); background: rgba(142,162,255,.1); }
 html[data-route="app"] .pr-st.st-settled { color: var(--pk-success); border-color: rgba(62,207,142,.45); background: rgba(62,207,142,.1); }
 html[data-route="app"] .shell .pr-cost { color: #fff; font-size: .86rem; }
 html[data-route="app"] .pr-empty { margin: 0; padding: 1.1rem; border: 1px dashed var(--line-strong); border-radius: 14px; color: #BFB9B0; text-align: center; font-size: .88rem; }

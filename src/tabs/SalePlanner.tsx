@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { units } from "../lib/chain";
 import { fmtShares, shareUnit } from "../lib/shares";
 import { Ico, toast } from "../AppUi";
 import { faceShare, daysTo, type Ctx } from "./ctx";
@@ -11,11 +10,11 @@ import { TOKEN } from "../lib/network";
 const PCTS = [25, 50, 75, 100];
 const tp = (n: number) => (n >= 1 ? n.toLocaleString("en-US", { maximumFractionDigits: 4 }) : trimNum(n, 6));
 
-/** "Cash-now planner": a calculator for selling shares of a receipt you hold. It sends nothing; "Open in Trade" carries
+/** "Cash-now planner": a calculator for selling shares of an invoice you hold. It sends nothing; "Open in Trade" carries
     the amount and price into the normal Sell panel, where every check and the wallet confirmation still apply. */
 export function SalePlanner({ c, open, onClose }: { c: Ctx; open: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
-  const sellable = useMemo(() => c.rows.filter((r) => r.fraction && !r.settle.settled && (c.held.get(r.id) ?? 0n) > 0n), [c.rows, c.held]);
+  const sellable = useMemo(() => c.rows.filter((r) => !r.redeemed && !r.settle.settled && (c.held.get(r.id) ?? 0n) > 0n), [c.rows, c.held]);
   const [id, setId] = useState<number | null>(null);
   const [pct, setPct] = useState(50);
   const [disc, setDisc] = useState(5);
@@ -39,9 +38,11 @@ export function SalePlanner({ c, open, onClose }: { c: Ctx; open: boolean; onClo
 
   const held = row ? c.held.get(row.id) ?? 0n : 0n;
   const days = row ? daysTo(row.dueDate) : 0;
-  const plan = row ? salePlan({ face: Number(faceShare(row)) / 1e18, held: Number(held) / 1e18, pct, discount: disc / 100, days }) : null;
-  const shareStr = row ? units((held * BigInt(pct)) / 100n) : "";
-  const go = () => { if (!row || !plan) return; onClose(); c.setTab("trade", { sell: String(row.id), amt: shareStr, price: trimNum(plan.price) }); toast({ kind: "info", title: "Plan loaded in Trade", detail: `${shareStr} shares of #${row.id} at ${trimNum(plan.price)} ${TOKEN}. Check the numbers, then confirm in your wallet.` }); };
+  // shares are whole numbers: the chosen percentage is rounded down before anything is priced
+  const selling = (held * BigInt(pct)) / 100n;
+  const plan = row ? salePlan({ face: Number(faceShare(row)) / 1e18, held: Number(selling), pct: 100, discount: disc / 100, days }) : null;
+  const shareStr = row ? selling.toString() : "";
+  const go = () => { if (!row || !plan || selling === 0n) return; onClose(); c.setTab("trade", { sell: String(row.id), amt: shareStr, price: trimNum(plan.price) }); toast({ kind: "info", title: "Plan loaded in Trade", detail: `${shareStr} shares of #${row.id} at ${trimNum(plan.price)} ${TOKEN}. Check the numbers, then confirm in your wallet.` }); };
   const reason = !c.account ? "Connect a wallet to plan with your own shares." : !sellable.length ? "You hold no unsettled shares to sell." : "";
 
   // rendered under .shell, outside the tab body: that body is transformed for tab transitions, which would trap a fixed overlay
@@ -55,13 +56,13 @@ export function SalePlanner({ c, open, onClose }: { c: Ctx; open: boolean; onClo
         </header>
 
         {reason ? (
-          <div className="nv-modal-empty"><p>{reason}</p>{!c.account ? <button type="button" className="btn primary" onClick={() => { onClose(); c.connect(); }}>Connect wallet</button> : <button type="button" className="btn" onClick={() => { onClose(); c.setTab("issue"); }}>Issue a receipt</button>}</div>
+          <div className="nv-modal-empty"><p>{reason}</p>{!c.account ? <button type="button" className="btn primary" onClick={() => { onClose(); c.connect(); }}>Connect wallet</button> : <button type="button" className="btn" onClick={() => { onClose(); c.setTab("issue"); }}>Issue an invoice</button>}</div>
         ) : (
           <>
             <p className="nv-modal-label">Plan</p>
             <div className="nv-rule">
               <div className="nv-node"><span>Sell</span>
-                <select aria-label="Receipt to sell" value={row?.id ?? ""} onChange={(e) => setId(Number(e.target.value))}>{sellable.map((r) => <option key={r.id} value={r.id}>#{r.id} · {r.note.slice(0, 24) || "Receipt"}</option>)}</select>
+                <select aria-label="Invoice to sell" value={row?.id ?? ""} onChange={(e) => setId(Number(e.target.value))}>{sellable.map((r) => <option key={r.id} value={r.id}>#{r.id} · {r.note.slice(0, 24) || "Invoice"}</option>)}</select>
                 <small>You hold <b className="num">{fmtShares(held)}</b> {shareUnit(held)}</small></div>
               <i className="nv-link-dot" aria-hidden />
               <div className="nv-node"><span>Amount</span>
@@ -85,7 +86,7 @@ export function SalePlanner({ c, open, onClose }: { c: Ctx; open: boolean; onClo
             </div>
             <footer>
               <div className="nv-ctl"><Ico n="shield" /><div><b>You stay in control</b><small>Estimates assume full repayment; payment is not guaranteed. You confirm the listing in Trade and can cancel it later.</small></div></div>
-              <div className="nv-modal-btns"><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="button" className="btn primary" onClick={go}>Open in Trade <Ico n="arrow" size={14} /></button></div>
+              <div className="nv-modal-btns"><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="button" className="btn primary" disabled={selling === 0n} title={selling === 0n ? "This percentage is less than one whole share." : undefined} onClick={go}>Open in Trade <Ico n="arrow" size={14} /></button></div>
             </footer>
           </>
         )}
