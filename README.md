@@ -128,18 +128,29 @@ The network is read from **one table**, `src/lib/netconfig.js` (a `testnet` and 
 
 | | Testnet (`testnet`) | Mainnet (`mainnet`) |
 |---|---|---|
-| Name | Portaldot V3 Testnet | Portaldot Mainnet (our label) |
-| EVM chain ID | 420420777 | **TODO**, not published yet |
-| EVM RPC | `https://test-evm-rpc-v3.portaldot.dev` | **TODO**, not published yet |
-| Substrate node | `wss://test-node-v3.portaldot.dev` | `wss://live-v3-node.portaldot.dev` (chain "PortaldotV3 Live", spec 3001, Revive pallet with `map_account`) |
+| Name | Portaldot V3 Testnet | Portaldot Mainnet (our label; the Substrate chain is "PortaldotV3 Live", spec 3002) |
+| EVM chain ID | 420420777 | **780780777** (`eth_chainId` and the runtime constant, checked 18 Dec 2026) |
+| EVM RPC | `https://test-evm-rpc-v3.portaldot.dev` | `https://live-evm-rpc-v3.portaldot.dev` (no backup URL known) |
+| Substrate node | `wss://test-node-v3.portaldot.dev` | `wss://live-v3-node.portaldot.dev` (genesis hash `0x6e7f1f24628d2fa3a1ac81a8b45157c63b1037fee4123a7664aae2c55cdbbc36`, Revive pallet with `map_account`) |
 | Token | tPOT (wallets: tPOTv3) | POT (wallet symbol to be confirmed) |
-| Storage deposit | 0.012 per byte, 0.03 per item (after the 9 Dec 2026 cut) | 0.06 per byte, 0.15 per item (old level; the team says the 20% cut is coming) |
-| PotKit address | `0x3c26…0fb7` (v1, behind the live app) | **TODO**, nothing is deployed on mainnet |
+| Storage deposit | 0.012 per byte, 0.03 per item (cut on 9 Dec 2026) | the same: 0.012 per byte, 0.03 per item, 0.0015 per child-trie item, code-hash lockup 30% (runtime constants, 18 Dec 2026) |
+| PotKit address | `0x3c26…0fb7` (v1, behind the live app) | **TODO**: nothing is deployed on mainnet |
 
-Choosing `VITE_NETWORK=mainnet` while the TODO values are missing makes the app (when it loads) and the functions (when called) stop with a message that lists what is missing, instead of silently using the testnet. `vite build` itself does not check it. The program checklist for a mainnet deploy is in [Mainnet checklist](#mainnet-checklist).
+Choosing `VITE_NETWORK=mainnet` points the app, the functions and the admin script at mainnet. A build for it needs `VITE_KIT` (and `VITE_FROM_BLOCK`, the deploy block, so the landing page does not scan from block 0) once PotKit is deployed there; until then the app offers **Issue → Deploy** and the landing page says "Not deployed yet". An entry that lacks its chain id or RPC makes the app (when it loads) and the functions (when called) stop with a message that names what is missing, instead of silently using the testnet; `vite build` itself does not check it. Wording that only fits the testnet ("testnet demo", "test tokens", "no real value", the testnet guide, the recorded run) is shown only on the testnet; on mainnet the app says that the software is unaudited and the funds are real.
+
+### Checked on the mainnet RPC (read-only, 18 Dec 2026)
+| What | Result |
+|---|---|
+| `eth_chainId` / `net_version` | `0x2e89c4e9` / `780780777` |
+| Substrate genesis hash (`chain_getBlockHash(0)`) | `0x6e7f1f24…cdbbc36`, the one the Portaldot team gave. The EVM view's block 0 has another hash (`0x7c05b2dc…f07001`), so do not compare the two |
+| Gas price (`eth_gasPrice`, `baseFeePerGas`) | 5,000 wei (the testnet charged at 6,470 wei on 9 Dec 2026) |
+| Decimals | The node reports `tokenDecimals` 14, `tokenSymbol` POT; the Revive constant `NativeToEthRatio` is 10,000, so the EVM view uses 18 decimals, as on the testnet. No funded address was found to read a balance directly |
+| `eth_getLogs` range | No limit seen: a filter over the whole chain (block 0 to about 1,563,000), and over 1,000,000, 500,000 and 100,000 blocks, was accepted. Every answer was empty, because the chain has no contract events yet (no transaction in the last 400 blocks), so a limit that depends on the number of results could not be tested. The app scans in adaptive windows of at most 100,000 blocks anyway |
+| Deploy estimate | `eth_estimateGas` for the 4,404-byte PotKit initcode: 14,662,802,258,090,110 gas × 5,000 wei = **73.31 POT**, the same as the testnet's estimate on 9 Dec (72.19 was charged there). A dry run; nothing was signed or sent |
+| Admin script | `VITE_NETWORK=mainnet node scripts/set-minter.mjs …` passes the chain-id check against the mainnet RPC and stops at "No contract at …", as it should |
 
 ### Mainnet checklist
-Not known yet, so not guessed: the EVM chain ID, a public EVM RPC URL, the wallet symbol for POT, whether the 20% deposit cut applies at launch, and an explorer that resolves EVM transaction hashes. Then: fill the `mainnet` entry in `src/lib/netconfig.js`, deploy from the app (**Issue → Deploy**), set `VITE_NETWORK=mainnet`, `VITE_KIT` and `VITE_FROM_BLOCK` for the build, and redeploy.
+Still open: the PotKit address and its deploy block (after the deploy), the symbol wallets should show for POT, an explorer that resolves EVM transaction hashes, how to map an account and fund gas on mainnet (the testnet guide is not linked there), and whether the node console works with the live node for the block links. To deploy: set `VITE_NETWORK=mainnet` in a build, **Issue → Deploy**, then set `VITE_KIT` and `VITE_FROM_BLOCK` and redeploy; then fill `kit` and `kitBlock` of the `mainnet` entry in `src/lib/netconfig.js`.
 
 ## Testnet evidence
 The recorded end-to-end testnet run for kit `0x3c26351ad8b9dc7bb4f837c5b921879c35e20fb7` on chain 420420777. Every hash below was re-checked against the public RPC with `eth_getTransactionReceipt` (status `0x1`, sent to the kit; the deploy receipt returns it as `contractAddress`); times are the block timestamps in UTC. The deployed code is 3,910 bytes. This is the **v1** kit; the later v2 and v2.1 runs are listed under [Later testnet runs](#later-testnet-runs).
@@ -285,19 +296,19 @@ exactly as `msg.value` (that also replaces a slippage cap: the price can't chang
 Deployed kit and recorded transaction hashes are collected under [Testnet evidence](#testnet-evidence). Judge link: https://app.potkit.pro/?kit=0x3c26351ad8b9dc7bb4f837c5b921879c35e20fb7
 
 ## On-chain cost (Portaldot storage deposit)
-Portaldot V3 (pallet-revive) charges a refundable **storage deposit** for every byte of deployed code and for every storage item a contract writes. Normal gas is tiny next to that. On **9 Dec 2026** the Portaldot team cut the testnet deposits to 20% of the previous level; the team says the cut is coming to mainnet, which still has the old level. PotKit's costs per network:
+Portaldot V3 (pallet-revive) charges a **storage deposit** for every byte of deployed code and for every storage item a contract writes; it is refunded when the storage is cleared. Normal gas is tiny next to that. On **9 Dec 2026** the Portaldot team cut the testnet deposits to 20% of the previous level, and the **mainnet runtime (spec 3002) already has the same rates** (read from its constants on 18 Dec 2026). PotKit's costs per network:
 
-| | Testnet, after the cut (measured 9 Dec 2026) | Mainnet, old level until the cut lands |
+| | Testnet (measured 9 Dec 2026) | Mainnet (estimate from the testnet) |
 |---|---:|---:|
-| Deposit per byte of code (chain constant) | 0.012 | 0.06 |
-| Deposit per storage item (chain constant) | 0.03 | 0.15 |
-| One new storage slot | about 0.8 (estimate) | about 3.9 (estimate) |
-| **Deploy PotKit** (4,381 bytes: code 53.41 + storage 18.32 + gas 0.45 after the cut) | **72.19 tPOT** (measured) | about **359 POT** (not measured on mainnet; the testnet cost at the old level on 27 Nov was 359.12) |
-| **First mint** on a new kit | **1.57 tPOT** (measured) | about 7.7 POT (not measured on mainnet; testnet at the old level: 7.71) |
+| Deposit per byte of code (chain constant) | 0.012 | 0.012 |
+| Deposit per storage item (chain constant) | 0.03 | 0.03 |
+| One new storage slot | about 0.8 (estimate) | about 0.8 (estimate) |
+| **Deploy PotKit** (4,381 bytes: code 53.41 + storage 18.32 + gas 0.45) | **72.19 tPOT** (measured) | about **72 POT** (estimate; the mainnet RPC's own `eth_estimateGas` said 73.31 on 18 Dec, as the testnet's did before 72.19 was charged) |
+| **First mint** on a new kit | **1.57 tPOT** (measured) | about 1.57 POT (estimate; needs a deployed kit to check) |
 
-The mainnet column is what the old level would cost, taken from measurements on the testnet before the cut. PotKit has not been deployed to mainnet and nothing there was measured. The gas fee is not part of the cut (0.45 for the deploy either way). The per-slot figures are derived from the per-byte constant (64 bytes per slot), not measured after the cut; refunds after the cut were not measured. Details: DEVLOG.md, *Deposit cut measurement*. The same figures are in `src/lib/netconfig.js` and are what the app, the landing page and the Help page show for the selected network.
+The mainnet column is an estimate from the testnet measurements: PotKit has not been deployed to mainnet and nothing there was measured except the deploy estimate. The gas fee is not part of the cut (0.45 for the deploy, at 6,470 wei on the testnet; mainnet's gas price is 5,000 wei). The per-slot figures are derived from the per-byte constant (64 bytes per slot), not measured after the cut; refunds after the cut were not measured. Details: DEVLOG.md, *Deposit cut measurement*. The same figures are in `src/lib/netconfig.js` and are what the app, the landing page and the Help page show for the selected network.
 
-Figures from `eth_estimateGas` on the V3 testnet at the **old deposit level** (gas price ≈ 39,300 wei), measured with `node scripts/measure.mjs`, next to the fees charged by the v2 / v2.1 runs of 26–27 Nov (also at the old level):
+Figures from `eth_estimateGas` on the V3 testnet at the **old deposit level** (before the cut) (gas price ≈ 39,300 wei), measured with `node scripts/measure.mjs`, next to the fees charged by the v2 / v2.1 runs of 26–27 Nov (also at the old level):
 
 | | v30 | v31 (v1) | v2 / v2.1 (measured fees, 26–27 Nov) |
 |---|---:|---:|---:|
@@ -359,10 +370,10 @@ What building PotKit taught us about V3 (pallet-revive), in the order it shaped 
 
 | Item | How it behaves | What PotKit did |
 |---|---|---|
-| Deployed code | Storage deposit per byte of code: 0.06 tPOT at the old level, 0.012 since the 9 Dec 2026 testnet cut | One 4.4 KB (4,381-byte) Yul contract, 82-byte share forwarders, no TestUSD |
+| Deployed code | Storage deposit per byte of code: 0.06 tPOT at the old level, 0.012 since the 9 Dec 2026 testnet cut, and already 0.012 on mainnet | One 4.4 KB (4,381-byte) Yul contract, 82-byte share forwarders, no TestUSD |
 | New storage slot | About 3.9 tPOT at the old level (about 0.8 after the cut, estimate), refunded to whoever signs the transaction that clears it | Packed fields, one generic `Activity` event, one-letter revert codes, a 30-day grace period so holders collect their own refund |
 | Gas limit | The estimate includes the deposit, so the limit is worth real money; a wallet's default tip makes its maximum look absurd | Limit = estimate + 20%, `maxFeePerGas` = the chain's price, zero tip |
-| Budget | At most 500 tPOT per participant | Deploy 359 tPOT at the old level, 72 after the cut |
+| Budget | At most 500 tPOT per participant | Deploy 359 tPOT at the old level, 72 after the cut (mainnet has the cut rates: about 72 POT, estimate) |
 
 - **Mapped account.** Gas is paid by the mapped Substrate account of your 0x address. Get it from the node console (`reviveApi` → `accountId`); a plain transfer to the 0x address credits it.
 - **Read-only code costs nothing.** `contracts/Lens.sol` is never deployed: viem runs its bytecode inside `eth_call`, and it reads raw storage through `PotKit.peek(slots)`. See `src/lib/chain.ts` for the call pattern.
