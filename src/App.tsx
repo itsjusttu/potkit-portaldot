@@ -18,6 +18,7 @@ import { fmtShares } from "./lib/shares";
 import { TABS, type Ctx, type Log, type Tab } from "./tabs/ctx";
 import { SettleBadge, Term } from "./tabs/shared";
 import { QuickVerify } from "./tabs/QuickVerify";
+import { TOKEN } from "./lib/network";
 const Dashboard = lazy(() => import("./tabs/Dashboard").then((m) => ({ default: m.Dashboard })));
 const Issue = lazy(() => import("./tabs/Issue").then((m) => ({ default: m.Issue })));
 const Trade = lazy(() => import("./tabs/Trade").then((m) => ({ default: m.Trade })));
@@ -89,13 +90,13 @@ function initialAddrs(): { a: Addrs | null; shared: boolean } {
 const TITLES: Record<Tab, [string, string]> = {
   dashboard: ["Dashboard", "Receipts, market activity and quick actions."],
   issue: ["Issue", "Turn an unpaid invoice into tradeable shares in three steps."],
-  trade: ["Trade", "Buy discounted claims or sell your shares for tPOT."],
+  trade: ["Trade", `Buy discounted claims or sell your shares for ${TOKEN}.`],
   portfolio: ["Portfolio", "Your shares, value at settlement and payouts to claim."],
   explore: ["Explore", "Every receipt and listing on this deployment."],
   verify: ["Verify", "A shareable proof of a receipt's terms and settlement."],
   history: ["History", "Your transactions, from on-chain events."],
   profile: ["Profile", "Your wallet, balances and activity."],
-  pay: ["Pay invoice", "Review one invoice, acknowledge it and pay it in tPOT."],
+  pay: ["Pay invoice", `Review one invoice, acknowledge it and pay it in ${TOKEN}.`],
 };
 const TAB_PATHS: Record<Tab, string> = {
   dashboard: "M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z",
@@ -323,7 +324,7 @@ export function App() {
             <button type="button" className="sw-addr" onClick={copyAddr} title="Copy address">{short(account)}</button>
             <dl className="sw-facts">
               <div><dt>Network</dt><dd>{chainOk === false ? "Not Portaldot V3" : `Portaldot V3 · ${portaldot.id}`}</dd></div>
-              <div><dt>Balance</dt><dd>{native === null ? (nativeLoading ? "Reading…" : "—") : `${(Number(native) / 1e18).toLocaleString("en-US", { maximumFractionDigits: 2 })} tPOT`}</dd></div>
+              <div><dt>Balance</dt><dd>{native === null ? (nativeLoading ? "Reading…" : "—") : `${(Number(native) / 1e18).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${TOKEN}`}</dd></div>
             </dl>
             {chainOk === false && <button type="button" className="btn primary sm" disabled={Boolean(busy)} onClick={switchNet}>{busy === "net" ? "Switching…" : "Switch to Portaldot V3"}</button>}
           </>}

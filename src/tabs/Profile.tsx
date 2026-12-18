@@ -6,6 +6,7 @@ import { Addr, Ico, toast } from "../AppUi";
 import { FaucetButton } from "../Faucet";
 import { profileShareUrl } from "../routes";
 import type { Ctx } from "./ctx";
+import { NETWORK, TOKEN, GAS_SYMBOL } from "../lib/network";
 
 type LocalProfile = { name: string; bio: string; avatar: string };
 const emptyProfile: LocalProfile = { name: "", bio: "", avatar: "" };
@@ -139,7 +140,7 @@ export function Profile({ c }: { c: Ctx }) {
                 <div><dt>On time</dt><dd className="num good">{onTimeIds.length}</dd></div>
                 <div><dt>Late</dt><dd className={`num ${lateIds.length ? "late" : ""}`}>{lateIds.length}</dd></div>
                 <div><dt>Settled</dt><dd className="num">{settledCount}</dd></div>
-                <div className="wide"><dt>Settled volume</dt><dd className="num">{fmt(settledAmount, 18)} tPOT</dd></div>
+                <div className="wide"><dt>Settled volume</dt><dd className="num">{fmt(settledAmount, 18)} {TOKEN}</dd></div>
               </dl>
             </div>
           </section>
@@ -149,9 +150,9 @@ export function Profile({ c }: { c: Ctx }) {
             <div className="seg-tabs" role="tablist" aria-label="Wallet roles"><button type="button" role="tab" aria-selected={roleTab === "issuer"} aria-pressed={roleTab === "issuer"} onClick={() => setRoleTab("issuer")}>Issued<span>{issued.length}</span></button><button type="button" role="tab" aria-selected={roleTab === "investor"} aria-pressed={roleTab === "investor"} onClick={() => setRoleTab("investor")}>Bought<span>{bought.length}</span></button></div>
             {roleTab === "issuer"
               ? (!issued.length ? <p className="pr-empty">No invoice issuance events in the readable range.</p> : <ul className="pr-list">{issued.slice(0, 8).map((id) => { const r = c.rows.find((x) => x.id === id); const st = statusFor(id, r); return (
-                <li key={id}><button type="button" onClick={() => c.setTab("verify", { id: String(id) })}><span className="pr-ico"><Ico n={st === "Settled" ? "check" : "terms"} size={15} /></span><span className="pr-li-t"><b>{r?.note || `${KINDS[r?.kind ?? 0] ?? "Invoice"} #${id}`}</b><small>#{id} · {r?.settle.faceValue ? `${fmt(r.settle.faceValue, 18)} tPOT face value` : "Terms in event record"}</small></span><span className={`pr-st st-${st.toLowerCase()}`}>{st}</span></button></li>); })}</ul>)
+                <li key={id}><button type="button" onClick={() => c.setTab("verify", { id: String(id) })}><span className="pr-ico"><Ico n={st === "Settled" ? "check" : "terms"} size={15} /></span><span className="pr-li-t"><b>{r?.note || `${KINDS[r?.kind ?? 0] ?? "Invoice"} #${id}`}</b><small>#{id} · {r?.settle.faceValue ? `${fmt(r.settle.faceValue, 18)} ${TOKEN} face value` : "Terms in event record"}</small></span><span className={`pr-st st-${st.toLowerCase()}`}>{st}</span></button></li>); })}</ul>)
               : (!bought.length ? <p className="pr-empty">No share purchases found in the readable event range.</p> : <ul className="pr-list">{bought.slice(0, 8).map(([id, value]) => { const r = c.rows.find((x) => x.id === id); return (
-                <li key={id}><div><span className="pr-ico"><Ico n="swap" size={15} /></span><span className="pr-li-t"><b>{r?.note || `Invoice #${id}`}</b><small>#{id} · <span className="num">{fmtShares(value.shares)}</span> {shareUnit(value.shares)} bought</small></span><span className="pr-cost num">{fmt(value.cost, 18)} tPOT</span></div></li>); })}</ul>)}
+                <li key={id}><div><span className="pr-ico"><Ico n="swap" size={15} /></span><span className="pr-li-t"><b>{r?.note || `Invoice #${id}`}</b><small>#{id} · <span className="num">{fmtShares(value.shares)}</span> {shareUnit(value.shares)} bought</small></span><span className="pr-cost num">{fmt(value.cost, 18)} {TOKEN}</span></div></li>); })}</ul>)}
             {c.eventsLoading && <p className="pr-warn" role="status">Reading on-chain activity. Counts may change.</p>}
             {!c.eventsLoading && !c.eventsOk && <p className="pr-warn">The RPC could not read the full event range, so this list may be incomplete.</p>}
           </section>
@@ -160,8 +161,8 @@ export function Profile({ c }: { c: Ctx }) {
         <div className="pr-col">
           {!publicView && <section className="pr-card" aria-labelledby="pr-gas">
             <header><h2 id="pr-gas">Gas &amp; network</h2><span className={`pr-net ${c.chainOk ? "ok" : c.chainOk === false ? "bad" : ""}`}><i />{c.chainOk ? "Portaldot V3" : c.chainOk === false ? "Wrong network" : "Not verified"}</span></header>
-            <div className="pr-gas-bal"><span>Available tPOTv3</span><b className="num">{c.native !== null ? formatNative(c.native) : c.nativeLoading ? "Reading balance…" : c.nativeError ? "Balance unavailable" : "Connect wallet"}</b></div>
-            {c.chainOk !== true && <div className="pr-gas-net"><small>Switch to chain {420420777} to transact.</small><button type="button" className="btn sm" disabled={Boolean(c.busy)} onClick={c.switchNetwork}>{c.busy === "net" ? "Switching…" : "Switch network"}</button></div>}
+            <div className="pr-gas-bal"><span>Available {GAS_SYMBOL}</span><b className="num">{c.native !== null ? formatNative(c.native) : c.nativeLoading ? "Reading balance…" : c.nativeError ? "Balance unavailable" : "Connect wallet"}</b></div>
+            {c.chainOk !== true && <div className="pr-gas-net"><small>Switch to chain {NETWORK.id} to transact.</small><button type="button" className="btn sm" disabled={Boolean(c.busy)} onClick={c.switchNetwork}>{c.busy === "net" ? "Switching…" : "Switch network"}</button></div>}
             <div className="pr-faucet"><small>Fund gas to this mapped account</small><div className="profile-faucet-account"><code>{mappedAddress(target)}</code><button type="button" className="profile-copy" aria-label="Copy mapped gas account" onClick={() => void copy(mappedAddress(target), "mapped")}>{copied === "mapped" ? "Copied" : "Copy"}</button></div><FaucetButton account={target} compact hideManualAddress onFunded={() => void c.refresh()} /><a className="pr-link" href="https://node-console.portaldot.dev/?rpc=wss%3A%2F%2Ftest-node-v3.portaldot.dev#/accounts" target="_blank" rel="noreferrer">Node console accounts <Ico n="ext" size={13} /></a></div>
           </section>}
 

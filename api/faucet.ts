@@ -1,21 +1,23 @@
 /**
  * Vercel Function (Node runtime): POST /api/faucet {address} sends test gas; GET returns status.
  * Env (server-only, never VITE_): FAUCET_PRIVATE_KEY, FAUCET_AMOUNT (default 0.5), FAUCET_THRESHOLD,
- * FAUCET_MAX_PER_HOUR (default 30), FAUCET_RPC_URL || VITE_RPC_URL, and optionally
+ * FAUCET_MAX_PER_HOUR (default 30), FAUCET_RPC_URL || the network's RPC (src/lib/netconfig.js, VITE_NETWORK / VITE_RPC_URL), and optionally
  * KV_REST_API_URL/KV_REST_API_TOKEN or UPSTASH_REDIS_REST_URL/UPSTASH_REDIS_REST_TOKEN for shared rate limits.
  */
 import { createPublicClient, createWalletClient, defineChain, http } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { CHAIN_ID, clientIp, kvStore, memoryStore, readConfig, request, status, type Chain, type Reply, type Store } from "./_faucet-core.js";
+import { resolveNetwork } from "../src/lib/netconfig.js";
+import { clientIp, kvStore, memoryStore, readConfig, request, status, type Chain, type Reply, type Store } from "./_faucet-core.js";
 
 declare const process: { env: Record<string, string | undefined> };
 export const config = { runtime: "nodejs" };
 
 const env = process.env;
-const RPC = (env.FAUCET_RPC_URL || env.VITE_RPC_URL || "https://test-evm-rpc-v3.portaldot.dev").split(",")[0].trim();
-const portaldot = defineChain({ id: CHAIN_ID, name: "Portaldot V3 Testnet", nativeCurrency: { name: "tPOTv3", symbol: "tPOTv3", decimals: 18 }, rpcUrls: { default: { http: [RPC] } } });
+const NET = resolveNetwork(env);
+const RPC = (env.FAUCET_RPC_URL || NET.rpcUrls[0]!).split(",")[0].trim();
+const portaldot = defineChain({ id: NET.id, name: NET.name, nativeCurrency: { name: NET.symbol, symbol: NET.symbol, decimals: 18 }, rpcUrls: { default: { http: [RPC] } } });
 
-const cfg = readConfig(env);
+const cfg = readConfig(env, NET);
 let chain: Chain | null = null;
 if (cfg.enabled) {
   const pk = env.FAUCET_PRIVATE_KEY!.trim();

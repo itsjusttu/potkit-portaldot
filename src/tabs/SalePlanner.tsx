@@ -6,6 +6,7 @@ import { Ico, toast } from "../AppUi";
 import { faceShare, daysTo, type Ctx } from "./ctx";
 import { Needle } from "./charts";
 import { salePlan, trimNum } from "./insights";
+import { TOKEN } from "../lib/network";
 
 const PCTS = [25, 50, 75, 100];
 const tp = (n: number) => (n >= 1 ? n.toLocaleString("en-US", { maximumFractionDigits: 4 }) : trimNum(n, 6));
@@ -40,7 +41,7 @@ export function SalePlanner({ c, open, onClose }: { c: Ctx; open: boolean; onClo
   const days = row ? daysTo(row.dueDate) : 0;
   const plan = row ? salePlan({ face: Number(faceShare(row)) / 1e18, held: Number(held) / 1e18, pct, discount: disc / 100, days }) : null;
   const shareStr = row ? units((held * BigInt(pct)) / 100n) : "";
-  const go = () => { if (!row || !plan) return; onClose(); c.setTab("trade", { sell: String(row.id), amt: shareStr, price: trimNum(plan.price) }); toast({ kind: "info", title: "Plan loaded in Trade", detail: `${shareStr} shares of #${row.id} at ${trimNum(plan.price)} tPOT. Check the numbers, then confirm in your wallet.` }); };
+  const go = () => { if (!row || !plan) return; onClose(); c.setTab("trade", { sell: String(row.id), amt: shareStr, price: trimNum(plan.price) }); toast({ kind: "info", title: "Plan loaded in Trade", detail: `${shareStr} shares of #${row.id} at ${trimNum(plan.price)} ${TOKEN}. Check the numbers, then confirm in your wallet.` }); };
   const reason = !c.account ? "Connect a wallet to plan with your own shares." : !sellable.length ? "You hold no unsettled shares to sell." : "";
 
   // rendered under .shell, outside the tab body: that body is transformed for tab transitions, which would trap a fixed overlay
@@ -76,9 +77,9 @@ export function SalePlanner({ c, open, onClose }: { c: Ctx; open: boolean; onClo
             <div className="nv-impact">
               <div className="nv-impact-g"><Needle pct={plan && plan.apr !== null ? Math.min(100, plan.apr * 100) : null} label="Estimated buyer APR on a 0 to 100 percent scale" /><small>{plan && plan.apr !== null ? <><b className="num">{(plan.apr * 100).toFixed(1)}%</b> est. buyer APR</> : "Add a due date for an APR"}</small></div>
               <dl>
-                <div><dt>You would receive</dt><dd className="num big">≈ {plan ? tp(plan.receive) : "—"} tPOT</dd></div>
-                <div><dt>Price per share</dt><dd className="num">{plan ? trimNum(plan.price) : "—"} tPOT</dd></div>
-                <div><dt>Buyers get if paid in full</dt><dd className="num">{plan ? tp(plan.payout) : "—"} tPOT</dd></div>
+                <div><dt>You would receive</dt><dd className="num big">≈ {plan ? tp(plan.receive) : "—"} {TOKEN}</dd></div>
+                <div><dt>Price per share</dt><dd className="num">{plan ? trimNum(plan.price) : "—"} {TOKEN}</dd></div>
+                <div><dt>Buyers get if paid in full</dt><dd className="num">{plan ? tp(plan.payout) : "—"} {TOKEN}</dd></div>
                 <div><dt>Due</dt><dd className="num">{row?.dueDate ? `in ${Math.max(0, Math.ceil(days))} days` : "no due date"}</dd></div>
               </dl>
             </div>

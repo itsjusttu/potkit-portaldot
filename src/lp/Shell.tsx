@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { L, app, ext, page } from "../docs/Chrome";
 import { MegaNav, type MegaMenu } from "./Mega";
 import { KIT } from "./useLive";
-import { NETWORK } from "../lib/network";
+import { NETWORK, TOKEN } from "../lib/network";
 import "../styles/brand.css";
 import "./lp.css";
 import hero1600 from "../assets/hero/hero-1600.webp";
@@ -29,7 +29,7 @@ function buildMenus(launch: string, tab: (t: string, extra?: string) => string):
     { id: "products", label: "Products", groups: [
         { label: "Issue and trade", items: [
           { title: "Issue", desc: "Turn an unpaid invoice into tradeable shares.", href: tab("issue"), icon: "plus" },
-          { title: "Trade", desc: "Buy discounted shares or sell yours for tPOT.", href: tab("trade"), icon: "swap" },
+          { title: "Trade", desc: `Buy discounted shares or sell yours for ${TOKEN}.`, href: tab("trade"), icon: "swap" },
           { title: "Portfolio", desc: "Your shares, value at settlement and payouts.", href: tab("portfolio"), icon: "case" } ] },
         { label: "Look and check", items: [
           { title: "Dashboard", desc: "Receipts, market activity and quick actions.", href: tab("dashboard"), icon: "grid" },

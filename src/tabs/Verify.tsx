@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { explain, fmt, KINDS, loadRows, PAY_SYMBOL, readTokenUri, short, units, type ChainEvent, type Row } from "../lib/chain";
 import { fmtShares, shareUnit } from "../lib/shares";
+import { NETWORK } from "../lib/network";
 import { Addr, Ico } from "../AppUi";
 import { type Ctx } from "./ctx";
 import { blockUrl, day } from "./shared";
@@ -98,7 +99,7 @@ export function Verify({ c }: { c: Ctx }) {
 
   return (
     <div className="verify">
-      <section className="verify-intro"><div><p className="kicker">Public verification · Portaldot V3</p><h1>Verify an invoice</h1><p>Read the receipt, custody and settlement state directly from the selected PotKit contract.</p></div><span className="verify-network"><i /> Chain 420420777</span></section>
+      <section className="verify-intro"><div><p className="kicker">Public verification · Portaldot V3</p><h1>Verify an invoice</h1><p>Read the receipt, custody and settlement state directly from the selected PotKit contract.</p></div><span className="verify-network"><i /> Chain {NETWORK.id}</span></section>
       <div className="verify-scope"><Ico n="info" /><p><b>What this proof checks:</b> receipt and share-token state, custody, terms and settlement events read from Portaldot. It does not independently confirm that the off-chain invoice or claim is genuine.</p></div>
       <div className="verify-lookup">
         <div className="verify-lookup-copy"><h2 className="h-sub">Look up a receipt</h2><p>Enter a receipt ID to read current contract state. A share-token address can find a receipt in the loaded range.</p></div>
@@ -161,7 +162,7 @@ export function Verify({ c }: { c: Ctx }) {
               <button className="btn" onClick={() => void copy(link, "proof")}><Ico n={copied === "proof" ? "check" : "link"} /> {copied === "proof" ? "Link copied" : "Share proof"}</button>
             </footer>
             {r.status === "Overdue" && !r.settle.settled && <p className="cert-disclaimer">Past due and unpaid. The contract still accepts purchases of this receipt's shares after the due date; this app hides Buy on overdue listings.</p>}
-            <p className="cert-disclaimer">Read {res.at.toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })} from chain 420420777. This proves on-chain state, not the authenticity of off-chain invoice documents.</p>
+            <p className="cert-disclaimer">Read {res.at.toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })} from chain {NETWORK.id}. This proves on-chain state, not the authenticity of off-chain invoice documents.</p>
           </article>
           <aside className="proof-trail">
             <header><div><h2 className="h-sub">On-chain proof trail</h2><p className="muted">Earlier cycles may share this receipt ID and token address. Current status is shown above; events below span the readable history.</p></div><span>{hist.length}<small>events loaded</small></span></header>

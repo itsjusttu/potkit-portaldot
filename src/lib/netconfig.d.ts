@@ -1,0 +1,50 @@
+export type NetworkCosts = {
+  /** which deposit level the figures describe */
+  level: string;
+  /** deposit per byte of contract code, in the network's token */
+  perByte: number;
+  /** deposit per storage item */
+  perItem: number;
+  /** about one new storage slot */
+  slot: number;
+  /** deploying PotKit (4,381 bytes) */
+  deploy: number;
+  /** the first mint on a fresh kit */
+  mint: number;
+  /** where the figures come from, in words */
+  basis: string;
+  /** one sentence for the landing page: what the deploy figure is */
+  caption: string;
+};
+
+export type NetworkEntry = {
+  key: string;
+  name: string;
+  /** null until the network's EVM chain id is known */
+  chainId: number | null;
+  symbol: string;
+  token: string;
+  rpcUrls: string[];
+  nodeWs: string;
+  kit: string;
+  costs: NetworkCosts;
+};
+
+export type ResolvedNetwork = {
+  key: string;
+  id: number;
+  name: string;
+  /** gas token as wallets show it */
+  symbol: string;
+  /** how amounts are written in the app */
+  token: string;
+  rpcUrls: string[];
+  nodeWs: string;
+  kit: string;
+  costs: NetworkCosts;
+};
+
+export const DEFAULT_NETWORK: string;
+export const NETWORKS: { testnet: NetworkEntry; mainnet: NetworkEntry } & Record<string, NetworkEntry>;
+export function resolveNetwork(env?: Record<string, string | undefined>): ResolvedNetwork;
+export function blockLink(net: { nodeWs: string }, block: bigint | number | string): string;

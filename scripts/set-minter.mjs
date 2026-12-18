@@ -5,12 +5,14 @@
 //   node scripts/set-minter.mjs 0xWallet                 dry run: who is the issuer, is 0xWallet a minter, calldata, estimated cost
 //   node scripts/set-minter.mjs 0xWallet --send          approve 0xWallet (needs ISSUER_PRIVATE_KEY in the environment)
 //   node scripts/set-minter.mjs 0xWallet --off --send    remove the approval again
-//   options: --kit 0x…   (default: the deployed kit in the README; VITE_KIT is also honoured)
+//   options: --kit 0x…   (default: VITE_KIT, else the kit of the selected network in src/lib/netconfig.js)
+// The network comes from src/lib/netconfig.js: VITE_NETWORK (testnet by default), VITE_RPC_URL and VITE_CHAIN_ID override single values.
 // The key is read from the process environment only (never from a file) and is never printed.
 // A minter can only mint receipts; it cannot approve other wallets. Removing it does not remove receipts it already minted.
 import { readFileSync } from "node:fs";
 import { createPublicClient, createWalletClient, defineChain, encodeAbiParameters, encodeFunctionData, formatEther, getAddress, http, isAddress, keccak256, zeroAddress } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
+import { blockLink, resolveNetwork } from "../src/lib/netconfig.js";
 
 const A = JSON.parse(readFileSync(new URL("../src/generated/artifacts.json", import.meta.url), "utf8"));
 const args = process.argv.slice(2);
@@ -30,18 +32,22 @@ if (flag("--kit") && !val("--kit")) fail(`--kit needs an address.\n${usage}`);
 const want = !flag("--off");
 const send = flag("--send");
 const who = checked(targets[0], "The wallet");
-const kit = checked(val("--kit") ?? process.env.VITE_KIT ?? "0x3c26351ad8b9dc7bb4f837c5b921879c35e20fb7", "The kit");
+let net;
+try { net = resolveNetwork(process.env); } catch (e) { fail(e.message); }
+const kitText = val("--kit") ?? (process.env.VITE_KIT || net.kit);
+if (!kitText) fail(`No kit address for the ${net.key} network: pass --kit 0x… or set VITE_KIT.`);
+const kit = checked(kitText, "The kit");
 if (who === zeroAddress) fail("The zero address cannot be a minter.");
 
-const RPC = (process.env.VITE_RPC_URL || "https://test-evm-rpc-v3.portaldot.dev").split(",")[0].trim();
-const chain = defineChain({ id: 420420777, name: "Portaldot V3 Testnet", nativeCurrency: { name: "tPOTv3", symbol: "tPOTv3", decimals: 18 }, rpcUrls: { default: { http: [RPC] } } });
+const RPC = net.rpcUrls[0];
+const chain = defineChain({ id: net.id, name: net.name, nativeCurrency: { name: net.symbol, symbol: net.symbol, decimals: 18 }, rpcUrls: { default: { http: [RPC] } } });
 const pub = createPublicClient({ chain, transport: http(RPC) });
 const sym = chain.nativeCurrency.symbol;
-const link = (b) => `https://node-console.portaldot.dev/?rpc=wss%3A%2F%2Ftest-node-v3.portaldot.dev#/explorer/query/${b}`;
+const link = (b) => blockLink(net, b);
 
 // refuse a wrong network or a mistyped kit before anything else, with a message that says what is wrong
 const rpcChain = await pub.getChainId().catch(() => undefined);
-if (rpcChain !== chain.id) fail(`${RPC} ${rpcChain === undefined ? "did not answer" : `is chain ${rpcChain}`}; expected ${chain.id} (Portaldot V3 Testnet). The RPC gateway sometimes returns a transient error: try again.`);
+if (rpcChain !== chain.id) fail(`${RPC} ${rpcChain === undefined ? "did not answer" : `is chain ${rpcChain}`}; expected ${chain.id} (${chain.name}). The RPC gateway sometimes returns a transient error: try again.`);
 const code = await pub.getCode({ address: kit });
 if (!code || code === "0x") fail(`No contract at ${kit} on this network. Check the address or --kit.`);
 

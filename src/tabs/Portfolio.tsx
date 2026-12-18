@@ -9,6 +9,7 @@ import { ReceiptThumb } from "./ReceiptThumb";
 import { toCsv, toIcs } from "./insights";
 import { SkelRows } from "./Explore";
 import { readReceiptHistory } from "./receipt-history";
+import { TOKEN } from "../lib/network";
 
 /** Portfolio grouped like a brokerage account: balances first, then what can be claimed, the shares held,
     open listings and the receipts this wallet issued. Every row states its next step. */
@@ -51,7 +52,7 @@ export function Portfolio({ c }: { c: Ctx }) {
   const claimBtn = (r: Row, primary = true) => (
     <button className={`btn sm ${primary ? "primary" : ""}`} disabled={dis} onClick={() => void c.run(`claim${r.id}`, async () => {
       const h = await claim(c.ready(), c.addrs!.vault, r.id); c.note("Payout claimed", `#${r.id} · ${fmt(c.claims.get(r.id) ?? 0n, r.settle.decimals)} ${r.settle.symbol}`, h);
-    })}>{c.busy === `claim${r.id}` ? "Claiming…" : `Claim ${fmt(c.claims.get(r.id) ?? 0n, r.settle.decimals)} tPOT`}</button>
+    })}>{c.busy === `claim${r.id}` ? "Claiming…" : `Claim ${fmt(c.claims.get(r.id) ?? 0n, r.settle.decimals)} ${TOKEN}`}</button>
   );
   // one claim per receipt, in order; a rejected signature stops the rest, confirmed claims stay done
   const claimAll = () => void c.run("claim-all", async () => {
@@ -64,10 +65,10 @@ export function Portfolio({ c }: { c: Ctx }) {
   const exportCsv = () => {
     const pos = holdings.map((r) => { const b = buys.get(r.id); return ["share position", r.id, r.note, KINDS[r.kind], r.status, units(c.held.get(r.id) ?? 0n), fmt(valueAt(r.id, c.held.get(r.id) ?? 0n), dec), b ? fmt(b.cost, dec) : "", r.dueDate ? new Date(r.dueDate * 1000).toISOString().slice(0, 10) : "", fmt(c.claims.get(r.id) ?? 0n, dec)]; });
     const iss = receipts.map((r) => ["issued receipt", r.id, r.note, KINDS[r.kind], isRedeemed(r.id) ? "Redeemed" : r.status, r.fraction ? units(r.supply) : "", r.settle.faceValue > 0n ? fmt(r.settle.faceValue, dec) : "", "", r.dueDate ? new Date(r.dueDate * 1000).toISOString().slice(0, 10) : "", ""]);
-    download(`potkit-portfolio-${c.account.slice(0, 8)}.csv`, toCsv(["type", "receipt", "note", "kind", "status", "shares", "face value tPOT", "bought for tPOT", "due date", "claimable tPOT"], [...pos, ...iss]), "text/csv");
+    download(`potkit-portfolio-${c.account.slice(0, 8)}.csv`, toCsv(["type", "receipt", "note", "kind", "status", "shares", `face value ${TOKEN}`, `bought for ${TOKEN}`, "due date", `claimable ${TOKEN}`], [...pos, ...iss]), "text/csv");
   };
   const dated = [...new Map([...holdings, ...activeReceipts].filter((r) => r.dueDate && !r.settle.settled).map((r) => [r.id, r])).values()];
-  const exportIcs = () => download("potkit-due-dates.ics", toIcs(dated.map((r) => ({ uid: `potkit-${c.addrs?.vault}-${r.id}@potkit`, due: r.dueDate, title: `PotKit #${r.id} due: ${r.note || KINDS[r.kind]}`, detail: `Face value ${fmt(r.settle.faceValue, dec)} tPOT. Check status on PotKit before acting; payment is not guaranteed.` }))), "text/calendar");
+  const exportIcs = () => download("potkit-due-dates.ics", toIcs(dated.map((r) => ({ uid: `potkit-${c.addrs?.vault}-${r.id}@potkit`, due: r.dueDate, title: `PotKit #${r.id} due: ${r.note || KINDS[r.kind]}`, detail: `Face value ${fmt(r.settle.faceValue, dec)} ${TOKEN}. Check status on PotKit before acting; payment is not guaranteed.` }))), "text/calendar");
   const head = (
     <header className="pf2-head">
       <div><h1>Portfolio</h1><p className="muted">Balances, payouts and positions for this wallet, read from the chain.</p></div>
@@ -79,7 +80,7 @@ export function Portfolio({ c }: { c: Ctx }) {
   if (c.loading) return <div className="portfolio">{head}<section className="card" aria-busy="true"><SkelRows n={4} cols={5} /></section></div>;
   const lastClaim = c.events.find((e) => e.kind === "claim" && e.actors.some((x) => x.toLowerCase() === c.account.toLowerCase())); // newest first
   if (!holdings.length && !receipts.length && !myListings.length && !claimable.length && c.credit === 0n)
-    return <div className="portfolio">{head}<Empty icon="▤" title="Nothing in your portfolio yet" body="Issue an invoice and lock it into shares, or buy discounted shares on Trade. Positions and payouts appear here, read from the chain."><div className="pf-empty-acts"><div className="row"><button className="btn sm primary" onClick={() => c.setTab("trade")}>Browse Trade</button><button className="btn sm" onClick={() => c.setTab("issue")}>Issue an invoice</button></div>{lastClaim && <p className="pf-lastclaim">Last claim <b className="num">{fmt(lastClaim.value ?? 0n, dec)} tPOT</b> paid to your wallet{lastClaim.time ? ` on ${day(lastClaim.time)}` : ""} · <button type="button" className="nv-link" onClick={() => c.setTab("history")}>See History</button></p>}</div></Empty></div>;
+    return <div className="portfolio">{head}<Empty icon="▤" title="Nothing in your portfolio yet" body="Issue an invoice and lock it into shares, or buy discounted shares on Trade. Positions and payouts appear here, read from the chain."><div className="pf-empty-acts"><div className="row"><button className="btn sm primary" onClick={() => c.setTab("trade")}>Browse Trade</button><button className="btn sm" onClick={() => c.setTab("issue")}>Issue an invoice</button></div>{lastClaim && <p className="pf-lastclaim">Last claim <b className="num">{fmt(lastClaim.value ?? 0n, dec)} {TOKEN}</b> paid to your wallet{lastClaim.time ? ` on ${day(lastClaim.time)}` : ""} · <button type="button" className="nv-link" onClick={() => c.setTab("history")}>See History</button></p>}</div></Empty></div>;
 
   const holdingStep = (r: Row) => {
     const cl = c.claims.get(r.id) ?? 0n;
@@ -94,31 +95,31 @@ export function Portfolio({ c }: { c: Ctx }) {
     if (r.settle.settled && r.supply === 0n && isDepositor(r)) return { text: "Paid and every share claimed. Take the receipt back", act: redeemBtn(r) };
     if (r.settle.settled && r.supply > 0n && isDepositor(r) && c.v2) return { text: `Paid. ${fmtShares(r.supply)} ${shareUnit(r.supply)} still unclaimed; redeem needs every share paid out`, act: <button className="btn sm" aria-expanded={payoutFor === r.id} onClick={() => { setPayoutFor(payoutFor === r.id ? null : r.id); setHolder(""); }}>Pay out a holder</button> };
     if (r.settle.settled) return { text: "Paid. Holders can claim", act: <button className="btn sm" onClick={() => c.setTab("verify", { id: String(r.id) })}>Verify</button> };
-    return { text: listedOf(r.id) > 0n ? "Shares on the market" : "Locked. List shares to raise tPOT", act: <button className="btn sm" onClick={() => c.setTab("trade", { sell: String(r.id) })}>{listedOf(r.id) > 0n ? "Manage listing" : "List shares"}</button> };
+    return { text: listedOf(r.id) > 0n ? "Shares on the market" : `Locked. List shares to raise ${TOKEN}`, act: <button className="btn sm" onClick={() => c.setTab("trade", { sell: String(r.id) })}>{listedOf(r.id) > 0n ? "Manage listing" : "List shares"}</button> };
   };
 
   return (
     <div className="portfolio pf2">
       {head}
       <section className="pf2-balances" aria-label="Balances">
-        <div><span>Wallet balance</span><strong title={c.usdBal || undefined}>{c.native === null ? (c.nativeLoading ? "…" : "—") : `${(Number(c.native) / 1e18).toLocaleString("en-US", { maximumFractionDigits: 4 })} tPOT`}</strong><small>Native tPOT for buying and gas</small></div>
-        <div className={claimTotal > 0n ? "is-claim" : ""}><span><Term k="claim">Claimable now</Term></span><strong>{fmt(claimTotal, dec)} tPOT</strong><small>{claimable.length ? `${claimable.length} settled receipt${claimable.length === 1 ? "" : "s"}` : "No payouts waiting"}</small></div>
-        <div><span><Term k="share">Shares held</Term></span><strong><span className="num">{holdings.length}</span> position{holdings.length === 1 ? "" : "s"}</strong><small>{fmt(totalValue, dec)} tPOT at face value · estimate, incl. listed</small></div>
+        <div><span>Wallet balance</span><strong title={c.usdBal || undefined}>{c.native === null ? (c.nativeLoading ? "…" : "—") : `${(Number(c.native) / 1e18).toLocaleString("en-US", { maximumFractionDigits: 4 })} ${TOKEN}`}</strong><small>Native {TOKEN} for buying and gas</small></div>
+        <div className={claimTotal > 0n ? "is-claim" : ""}><span><Term k="claim">Claimable now</Term></span><strong>{fmt(claimTotal, dec)} {TOKEN}</strong><small>{claimable.length ? `${claimable.length} settled receipt${claimable.length === 1 ? "" : "s"}` : "No payouts waiting"}</small></div>
+        <div><span><Term k="share">Shares held</Term></span><strong><span className="num">{holdings.length}</span> position{holdings.length === 1 ? "" : "s"}</strong><small>{fmt(totalValue, dec)} {TOKEN} at face value · estimate, incl. listed</small></div>
         <div><span><Term k="receipt">Receipts issued</Term></span><strong><span className="num">{activeReceipts.length}</span> active</strong><small>{historyReceipts.length} completed</small></div>
       </section>
 
       {c.credit > 0n && (
         <section className="pf2-sec pf2-claim" aria-labelledby="pf-credit">
           <div className="pf2-sec-head"><div><h2 id="pf-credit">Payout held for you</h2><p className="muted">A payout to this wallet could not be delivered, so PotKit kept it for you. Withdraw it to this wallet. Read from the chain.</p></div>
-            <div><button className="btn sm primary" disabled={dis} onClick={() => void c.run("withdraw", async () => { const h = await withdrawCredit(c.ready(), c.addrs!.vault); c.note("Held payout withdrawn", `${fmt(c.credit, dec)} tPOT`, h); })}>{c.busy === "withdraw" ? "Withdrawing…" : `Withdraw ${fmt(c.credit, dec)} tPOT`}</button><Why text={why} /></div></div>
+            <div><button className="btn sm primary" disabled={dis} onClick={() => void c.run("withdraw", async () => { const h = await withdrawCredit(c.ready(), c.addrs!.vault); c.note("Held payout withdrawn", `${fmt(c.credit, dec)} ${TOKEN}`, h); })}>{c.busy === "withdraw" ? "Withdrawing…" : `Withdraw ${fmt(c.credit, dec)} ${TOKEN}`}</button><Why text={why} /></div></div>
         </section>
       )}
 
       {claimable.length > 0 && (
         <section className="pf2-sec pf2-claim" aria-labelledby="pf-claim">
-          <div className="pf2-sec-head"><div><h2 id="pf-claim">Ready to claim</h2><p className="muted">These receipts are settled. Claiming sends your pro-rata payout in tPOT and burns those shares.</p></div>{claimable.length > 1 && <div><button className="btn sm primary" disabled={dis} onClick={claimAll}>{c.busy === "claim-all" ? "Claiming…" : `Claim all · ${fmt(claimTotal, dec)} tPOT`}</button><small className="why">{claimable.length} separate wallet transactions, one per receipt.</small></div>}</div>
+          <div className="pf2-sec-head"><div><h2 id="pf-claim">Ready to claim</h2><p className="muted">These receipts are settled. Claiming sends your pro-rata payout in {TOKEN} and burns those shares.</p></div>{claimable.length > 1 && <div><button className="btn sm primary" disabled={dis} onClick={claimAll}>{c.busy === "claim-all" ? "Claiming…" : `Claim all · ${fmt(claimTotal, dec)} ${TOKEN}`}</button><small className="why">{claimable.length} separate wallet transactions, one per receipt.</small></div>}</div>
           <div className="tscroll"><table className="rtable"><thead><tr><th scope="col">Receipt</th><th scope="col" className="num">Your shares</th><th scope="col" className="num">Your payout</th><th scope="col"><span className="sr-only">Action</span></th></tr></thead><tbody>
-            {claimable.map((r) => <tr key={r.id}><td data-label="Receipt"><div className="rcell"><ReceiptThumb id={r.id} status={r.status} /><div><b>#{r.id} · {r.note || KINDS[r.kind]}</b><small className="muted">Settled · {fmt(r.settle.amount, r.settle.decimals)} tPOT paid</small></div></div></td><td data-label="Your shares" className="num" title={units(c.held.get(r.id) ?? 0n)}>{approxShares(c.held.get(r.id) ?? 0n)}</td><td data-label="Your payout" className="num"><b className="pos">{fmt(c.claims.get(r.id) ?? 0n, r.settle.decimals)} tPOT</b></td><td className="acts">{claimBtn(r)}<Why text={why} /></td></tr>)}
+            {claimable.map((r) => <tr key={r.id}><td data-label="Receipt"><div className="rcell"><ReceiptThumb id={r.id} status={r.status} /><div><b>#{r.id} · {r.note || KINDS[r.kind]}</b><small className="muted">Settled · {fmt(r.settle.amount, r.settle.decimals)} {TOKEN} paid</small></div></div></td><td data-label="Your shares" className="num" title={units(c.held.get(r.id) ?? 0n)}>{approxShares(c.held.get(r.id) ?? 0n)}</td><td data-label="Your payout" className="num"><b className="pos">{fmt(c.claims.get(r.id) ?? 0n, r.settle.decimals)} {TOKEN}</b></td><td className="acts">{claimBtn(r)}<Why text={why} /></td></tr>)}
           </tbody></table></div>
         </section>
       )}
@@ -135,8 +136,8 @@ export function Portfolio({ c }: { c: Ctx }) {
                   <td data-label="Receipt"><div className="rcell"><ReceiptThumb id={r.id} status={r.status} /><div><b>#{r.id} · {r.note || KINDS[r.kind]}</b><small className="muted">{KINDS[r.kind]}{r.dueDate ? ` · due ${day(r.dueDate)}` : ""}</small></div></div></td>
                   <td data-label="Status"><div className="tags"><SettleBadge r={r} terms={false} /></div></td>
                   <td data-label="Your shares" className="num" title={units(bal)}><b>{approxShares(bal)}</b><small className="muted"> {pctOf(bal, issuedSupply(r))}% of {fmtShares(issuedSupply(r))}</small>{listedOf(r.id) > 0n && <small className="muted">+{fmtShares(listedOf(r.id))} listed</small>}</td>
-                  <td data-label="Face-value estimate" className="num">{v ? `${fmt(v, dec)} tPOT` : "—"}</td>
-                  <td data-label="Bought for" className="num">{b ? `${fmt(b.cost, dec)} tPOT` : <span className="muted">Issued to you</span>}</td>
+                  <td data-label="Face-value estimate" className="num">{v ? `${fmt(v, dec)} ${TOKEN}` : "—"}</td>
+                  <td data-label="Bought for" className="num">{b ? `${fmt(b.cost, dec)} ${TOKEN}` : <span className="muted">Issued to you</span>}</td>
                   <td data-label="Next step"><span className="pf2-step">{step.text}</span></td>
                   <td className="acts"><div className="row">{step.act}<button className="btn sm" aria-expanded={more === r.id} onClick={() => setMore(more === r.id ? null : r.id)}>More</button></div>
                     {dis && r.settle.settled && (c.claims.get(r.id) ?? 0n) > 0n && <Why text={why} />}
@@ -167,8 +168,8 @@ export function Portfolio({ c }: { c: Ctx }) {
           <div className="pf2-sec-head"><div><h2 id="pf-listings">Your open listings</h2><p className="muted">Shares in escrow on the market. Cancel to get the remaining shares back.{c.v2 ? (c.grace > 0 ? " Once the invoice is settled, closing a listing pays you for its escrowed shares instead. Close it yourself during the grace period to get its storage deposit back. After it the depositor can close it for you: you are still paid, but the listing's deposit is not refunded, and if that close leaves no shares of this receipt in the market's escrow, the escrow's deposit (paid by the receipt's first seller) goes to the depositor." : " Once the invoice is settled, closing a listing pays you for its escrowed shares instead, and anyone can close it.") : ""}</p></div></div>
           <div className="tscroll"><table className="rtable"><thead><tr><th scope="col">Receipt</th><th scope="col" className="num">Remaining</th><th scope="col" className="num">Price / share</th><th scope="col" className="num">Asking total</th><th scope="col"><span className="sr-only">Action</span></th></tr></thead><tbody>
             {myListings.map((l) => { const r = c.rows.find((x) => x.id === l.receiptId); return (
-              <tr key={l.lid}><td data-label="Receipt"><div className="rcell"><ReceiptThumb id={l.receiptId} status={r?.status ?? "Pending"} /><div><b>#{l.receiptId} · {r?.note}</b><small className="muted">Listing {l.lid}</small></div></div></td><td data-label="Remaining" className="num" title={units(l.remaining)}>{fmtShares(l.remaining)}</td><td data-label="Price / share" className="num">{fmt(l.price, 18)} tPOT</td><td data-label="Asking total" className="num">{fmt((l.price * l.remaining) / 10n ** 18n, 18)} tPOT</td>
-                <td className="acts"><button className="btn sm" disabled={dis} onClick={() => void c.run(`cancel${l.lid}`, async () => { const h = await cancelListing(c.ready(), c.market as Address, l.lid); c.note("Listing cancelled", `#${l.lid}`, h); })}>{c.busy === `cancel${l.lid}` ? "Cancelling…" : c.v2 && r?.settle.settled ? `Close · collect ${fmt(escrowPayout(r, l.remaining), 18)} tPOT` : "Cancel listing"}</button><Why text={why} /></td></tr>
+              <tr key={l.lid}><td data-label="Receipt"><div className="rcell"><ReceiptThumb id={l.receiptId} status={r?.status ?? "Pending"} /><div><b>#{l.receiptId} · {r?.note}</b><small className="muted">Listing {l.lid}</small></div></div></td><td data-label="Remaining" className="num" title={units(l.remaining)}>{fmtShares(l.remaining)}</td><td data-label="Price / share" className="num">{fmt(l.price, 18)} {TOKEN}</td><td data-label="Asking total" className="num">{fmt((l.price * l.remaining) / 10n ** 18n, 18)} {TOKEN}</td>
+                <td className="acts"><button className="btn sm" disabled={dis} onClick={() => void c.run(`cancel${l.lid}`, async () => { const h = await cancelListing(c.ready(), c.market as Address, l.lid); c.note("Listing cancelled", `#${l.lid}`, h); })}>{c.busy === `cancel${l.lid}` ? "Cancelling…" : c.v2 && r?.settle.settled ? `Close · collect ${fmt(escrowPayout(r, l.remaining), 18)} ${TOKEN}` : "Cancel listing"}</button><Why text={why} /></td></tr>
             ); })}
           </tbody></table></div>
         </section>
@@ -185,7 +186,7 @@ export function Portfolio({ c }: { c: Ctx }) {
               const supply = r.supply > 0n ? r.supply : (h?.lock?.amount ?? 0n) * 10n ** 18n; const step = receiptStep(r);
               return <tr key={r.id}><td data-label="Receipt"><div className="rcell"><ReceiptThumb id={r.id} status={r.status} /><div><b>#{r.id} · {r.note || KINDS[r.kind]}</b><small className="muted">{KINDS[r.kind]} · {r.owner.toLowerCase() === c.account.toLowerCase() ? "in your wallet" : "held by PotKit"}</small></div></div></td>
                 <td data-label="Status"><div className="tags">{isRedeemed(r.id) ? <span className="tag paid">Redeemed</span> : <SettleBadge r={r} terms={false} />}</div></td>
-                <td data-label="Face value" className="num">{face ? `${fmt(face, r.settle.decimals)} tPOT` : "—"}</td>
+                <td data-label="Face value" className="num">{face ? `${fmt(face, r.settle.decimals)} ${TOKEN}` : "—"}</td>
                 <td data-label="Due">{due ? day(due) : "—"}</td>
                 <td data-label="Shares" className="num" title={supply > 0n ? units(supply) : undefined}>{supply > 0n ? fmtShares(supply) : "—"}</td>
                 <td data-label="Next step"><span className="pf2-step">{step.text}</span></td>

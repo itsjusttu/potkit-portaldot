@@ -6,6 +6,7 @@ import { Addr, Empty, Ico } from "../AppUi";
 import { issuedSupply, type Ctx } from "./ctx";
 import { day, fmtDate, SettleBadge, Term } from "./shared";
 import { readReceiptHistory } from "./receipt-history";
+import { TOKEN } from "../lib/network";
 
 const WKEY = "potkit.v17.wizard";
 
@@ -47,7 +48,7 @@ export function Issue({ c }: { c: Ctx }) {
   const dueOk = !due || new Date(`${due}T23:59:59`).getTime() > Date.now();
   const termsOk = faceOk && supplyOk && dueOk;
   const connectReason = !c.account ? "Connect your wallet to continue." : c.gated ? "Switch to Portaldot V3 before submitting." : c.busy ? "Wait for the current transaction to finish." : "";
-  const termsError = !supplyOk ? "Enter a whole number of shares from 1 to 1,000,000,000,000." : !faceOk ? "Enter a positive face value in tPOT." : !dueOk ? "Choose a future due date." : "";
+  const termsError = !supplyOk ? "Enter a whole number of shares from 1 to 1,000,000,000,000." : !faceOk ? `Enter a positive face value in ${TOKEN}.` : !dueOk ? "Choose a future due date." : "";
 
   const restart = () => { setWizId(0); setReviewed(false); setKind(0); };
   const resume = (id: number) => { setWizId(id); const r = c.rows.find((x) => x.id === id); if (r) { setKind(r.kind); setNote(r.note); } document.getElementById("wizard")?.scrollIntoView({ behavior: "smooth", block: "start" }); };
@@ -58,7 +59,7 @@ export function Issue({ c }: { c: Ctx }) {
       {needSetup && (
         <section className="card setup-card">
           <h2>Set up the contract</h2>
-          <p className="muted">PotKit is one contract: receipts, vault, settlement pool and market. One click, one transaction, once per deployment. Payments use native tPOT, so there is no token to deploy.</p>
+          <p className="muted">PotKit is one contract: receipts, vault, settlement pool and market. One click, one transaction, once per deployment. Payments use native {TOKEN}, so there is no token to deploy.</p>
           <ol className="setup-steps">
             <li className={c.addrs ? "done" : ""}><span className="box">{c.addrs ? <Ico n="check" /> : 1}</span><span>PotKit</span>
               {c.addrs ? <Addr a={c.addrs.vault} label="PotKit" /> : <button className="btn sm primary" disabled={Boolean(c.busy)} onClick={() => { if (!c.account) { c.connect(); return; } if (c.gated) { c.switchNetwork(); return; } void c.run("deploy", async () => {
@@ -92,7 +93,7 @@ export function Issue({ c }: { c: Ctx }) {
               <h2>2 · Terms</h2>
               <p className="muted">Receipt #{row.id} is minted. Set its payment terms: face value in {PAY_SYMBOL}, an optional due date and the number of ERC-20 shares to issue. Nothing is signed in this step.</p>
               <div className="row fields">
-                <div><span className="lbl"><label htmlFor="w-face">Face value ({PAY_SYMBOL})</label><Term k="face" /></span><input id="w-face" inputMode="decimal" value={face} aria-invalid={!faceOk} aria-describedby={!faceOk ? "w-face-error" : undefined} onChange={(e) => setFace(e.target.value)} />{!faceOk && <small id="w-face-error" className="field-error" role="alert">Enter a positive face value in tPOT, with at most 18 decimal places.</small>}</div>
+                <div><span className="lbl"><label htmlFor="w-face">Face value ({PAY_SYMBOL})</label><Term k="face" /></span><input id="w-face" inputMode="decimal" value={face} aria-invalid={!faceOk} aria-describedby={!faceOk ? "w-face-error" : undefined} onChange={(e) => setFace(e.target.value)} />{!faceOk && <small id="w-face-error" className="field-error" role="alert">Enter a positive face value in {TOKEN}, with at most 18 decimal places.</small>}</div>
                 <div><label htmlFor="w-due">Due date</label><input id="w-due" type="date" value={due} aria-invalid={!dueOk} aria-describedby={!dueOk ? "w-due-error" : undefined} onChange={(e) => setDue(e.target.value)} />{!dueOk && <small id="w-due-error" className="field-error" role="alert">Choose a future due date, or leave it blank.</small>}</div>
                 <div><span className="lbl"><label htmlFor="w-sup">Shares to issue</label><Term k="share" /></span><input id="w-sup" inputMode="numeric" value={supply} aria-invalid={!supplyOk} aria-describedby={!supplyOk ? "w-sup-error" : undefined} onChange={(e) => setSupply(e.target.value)} />{!supplyOk && <small id="w-sup-error" className="field-error" role="alert">Use a whole number from 1 to 1,000,000,000,000.</small>}</div>
               </div>
@@ -139,7 +140,7 @@ export function Issue({ c }: { c: Ctx }) {
             <div className="ir-meta"><span>POTKIT RECEIPT · {KINDS[row?.kind ?? kind].toUpperCase()}</span><span>ERC-721 {row ? `· #${row.id}` : "· PREVIEW"}</span></div>
             <h2 className="h-sub">{row?.note || note || "Your invoice title"}</h2>
             <p className="ir-sub">Issuer-provided invoice record · Portaldot V3</p>
-            <div className="ir-face"><strong>{row?.settle.faceValue ? fmt(row.settle.faceValue, row.settle.decimals) : face || "—"}<i> tPOT</i></strong><small>FACE VALUE</small></div>
+            <div className="ir-face"><strong>{row?.settle.faceValue ? fmt(row.settle.faceValue, row.settle.decimals) : face || "—"}<i> {TOKEN}</i></strong><small>FACE VALUE</small></div>
             <dl className="ir-facts"><div><dt>DUE DATE</dt><dd>{row?.dueDate ? day(row.dueDate) : due ? fmtDate(new Date(due + "T12:00:00")) : "—"}</dd></div><div><dt>SHARES</dt><dd>{row?.supply ? fmtShares(row.supply) : supply || "—"}</dd></div></dl>
             <div className="ir-foot"><span>{row?.depositor || row?.owner || c.account ? short(row?.depositor || row?.owner || c.account) : "ISSUER WALLET NOT CONNECTED"}</span><span className="ir-state"><i />{row?.settle.settled ? "SETTLED" : cur >= 3 ? "LIVE · TERMS ON-CHAIN" : cur >= 2 ? "MINTED" : c.account ? "READY TO MINT" : "DRAFT"}</span></div>
           </div>
@@ -172,7 +173,7 @@ export function Issue({ c }: { c: Ctx }) {
                       {next === "lock" && <button className="btn sm primary" onClick={() => resume(r.id)}>Lock &amp; issue <Ico n="arrow" /></button>}
                       {next === "live" && bal > 0n && <button className="btn sm" onClick={() => c.setTab("trade", { sell: String(r.id) })}>Sell</button>}
                       {next === "live" && <button className="btn sm" onClick={() => c.openPay(r.id)}>Settle</button>}
-                      {next === "done" && ((c.claims.get(r.id) ?? 0n) > 0n ? <button className="btn sm" onClick={() => c.setTab("portfolio")}>Claim {fmt(c.claims.get(r.id) ?? 0n, 18)} tPOT</button> : <span className="issue-claimed">{c.events.some((e) => e.kind === "claim" && e.id === r.id && e.actors.some((x) => x.toLowerCase() === c.account.toLowerCase())) ? "Claimed" : r.supply === 0n ? "All claimed" : "Nothing to claim"}</span>)}
+                      {next === "done" && ((c.claims.get(r.id) ?? 0n) > 0n ? <button className="btn sm" onClick={() => c.setTab("portfolio")}>Claim {fmt(c.claims.get(r.id) ?? 0n, 18)} {TOKEN}</button> : <span className="issue-claimed">{c.events.some((e) => e.kind === "claim" && e.id === r.id && e.actors.some((x) => x.toLowerCase() === c.account.toLowerCase())) ? "Claimed" : r.supply === 0n ? "All claimed" : "Nothing to claim"}</span>)}
                     </div></td>
                   </tr>
                 );

@@ -7,7 +7,6 @@
  * address credits the account revive maps it to (20 bytes + 12×0xEE, the "5…" gas account).
  */
 
-export const CHAIN_ID = 420420777;
 export const DAY = 86_400;
 
 export type Json = Record<string, unknown>;
@@ -36,13 +35,15 @@ export interface Config {
   amount: bigint;      // wei per request
   threshold: bigint;   // skip if recipient already has >= this
   perHour: number;     // global cap on sends per rolling hour bucket
+  chainId: number;     // the network this faucet serves (from src/lib/netconfig.js)
+  symbol: string;      // gas token as wallets show it
   reason?: string;     // why disabled
 }
 
 const ADDR = /^0x[0-9a-fA-F]{40}$/;
 export const isAddress = (a: unknown): a is string => typeof a === "string" && ADDR.test(a.trim());
 
-/** Parse a decimal tPOTv3 amount ("0.5") into 18-dp wei without floating point. */
+/** Parse a decimal amount of the gas token ("0.5") into 18-dp wei without floating point. */
 export function parseAmount(s: string | undefined, fallback: string): bigint {
   const v = (s ?? "").trim() || fallback;
   if (!/^\d+(\.\d{1,18})?$/.test(v)) throw new Error(`bad amount: ${v}`);
@@ -54,13 +55,13 @@ export const fmtWei = (w: bigint) => {
   return f ? `${i}.${f}` : `${i}`;
 };
 
-export function readConfig(env: Record<string, string | undefined>): Config {
+export function readConfig(env: Record<string, string | undefined>, net: { id: number; symbol: string }): Config {
   const amount = parseAmount(env.FAUCET_AMOUNT, "0.5");
   const threshold = env.FAUCET_THRESHOLD ? parseAmount(env.FAUCET_THRESHOLD, "0") : amount;
   const perHour = Math.max(1, Number(env.FAUCET_MAX_PER_HOUR) || 30);
   const key = (env.FAUCET_PRIVATE_KEY ?? "").trim();
   const ok = /^(0x)?[0-9a-fA-F]{64}$/.test(key);
-  return { enabled: ok, amount, threshold, perHour, reason: ok ? undefined : key ? "FAUCET_PRIVATE_KEY is malformed" : "FAUCET_PRIVATE_KEY not set" };
+  return { enabled: ok, amount, threshold, perHour, chainId: net.id, symbol: net.symbol, reason: ok ? undefined : key ? "FAUCET_PRIVATE_KEY is malformed" : "FAUCET_PRIVATE_KEY not set" };
 }
 
 const err = (status: number, code: string, message: string, extra: Json = {}): Reply => ({ status, body: { ok: false, error: code, message, ...extra } });
@@ -68,7 +69,7 @@ const isRpcDown = (e: unknown) => /fetch failed|ECONN|ENOTFOUND|ETIMEDOUT|timed?
 
 /** GET: public status for the UI. Optional ?address= adds the recipient's balance/eligibility. */
 export async function status(cfg: Config, chain: Chain | null, address?: string | null): Promise<Reply> {
-  const base = { ok: true, enabled: cfg.enabled, chainId: CHAIN_ID, amount: fmtWei(cfg.amount), amountWei: cfg.amount.toString(), threshold: fmtWei(cfg.threshold), symbol: "tPOTv3" };
+  const base = { ok: true, enabled: cfg.enabled, chainId: cfg.chainId, amount: fmtWei(cfg.amount), amountWei: cfg.amount.toString(), threshold: fmtWei(cfg.threshold), symbol: cfg.symbol };
   if (!cfg.enabled || !chain) return { status: 200, body: { ...base, enabled: false, reason: cfg.reason ?? "faucet disabled" } };
   try {
     const bal = await chain.getBalance(chain.faucetAddress);
@@ -88,7 +89,7 @@ export async function request(cfg: Config, chain: Chain | null, store: Store, in
   if (!cfg.enabled || !chain) return err(503, "faucet_disabled", "The faucet is not configured on this deployment.", { reason: cfg.reason });
   const b = (input.body && typeof input.body === "object" ? input.body : {}) as { address?: unknown; chainId?: unknown };
   if (!isAddress(b.address)) return err(400, "bad_address", "Send a 0x address (40 hex characters).");
-  if (b.chainId !== undefined && Number(b.chainId) !== CHAIN_ID) return err(400, "wrong_chain", `This faucet only serves Portaldot V3 (chain ${CHAIN_ID}).`);
+  if (b.chainId !== undefined && Number(b.chainId) !== cfg.chainId) return err(400, "wrong_chain", `This faucet only serves Portaldot V3 (chain ${cfg.chainId}).`);
   const to = (b.address as string).trim();
   const addrKey = `faucet:addr:${to.toLowerCase()}`, ipKey = `faucet:ip:${input.ip || "unknown"}`;
 
@@ -98,7 +99,7 @@ export async function request(cfg: Config, chain: Chain | null, store: Store, in
   } catch (e) {
     return err(502, "rpc_unavailable", "Portaldot RPC is not reachable right now. Try again in a minute.");
   }
-  if (recipientBal >= cfg.threshold) return err(409, "already_funded", `This address already has ${fmtWei(recipientBal)} tPOTv3 — enough gas for now.`, { balance: fmtWei(recipientBal) });
+  if (recipientBal >= cfg.threshold) return err(409, "already_funded", `This address already has ${fmtWei(recipientBal)} ${cfg.symbol} — enough gas for now.`, { balance: fmtWei(recipientBal) });
   if (faucetBal < cfg.amount + fee) return err(503, "faucet_empty", "The faucet is out of test gas. Please ask in the Portaldot Discord or try later.", { faucetBalance: fmtWei(faucetBal) });
 
   // rate limits: claim address + ip for 24h, then the global hourly bucket
@@ -110,7 +111,7 @@ export async function request(cfg: Config, chain: Chain | null, store: Store, in
 
   try {
     const hash = await chain.send(to, cfg.amount);
-    return { status: 200, body: { ok: true, hash, to, amount: fmtWei(cfg.amount), symbol: "tPOTv3", limiter: store.kind } };
+    return { status: 200, body: { ok: true, hash, to, amount: fmtWei(cfg.amount), symbol: cfg.symbol, limiter: store.kind } };
   } catch (e) {
     await store.release(addrKey); await store.release(ipKey); // let them retry after a failed send
     const m = String((e as Error)?.message ?? e);

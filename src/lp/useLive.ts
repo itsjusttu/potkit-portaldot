@@ -1,5 +1,6 @@
 import { useEffect, useState, type RefObject } from "react";
 import { buildSeries, type Series } from "./series";
+import { TOKEN } from "../lib/network";
 
 /* Figures for the landing page, read from the PotKit contract by the visitor's browser with the same read functions the app
    uses, so the two always agree. The chain code (viem and the Lens reads) is a separate chunk that is only downloaded when the
@@ -59,7 +60,7 @@ export function useLive(ref: RefObject<HTMLElement | null>): Live {
         if (rows) {
           part.rows = rows.map((r) => ({ id: r.id, status: r.status }));
           const pick = [...rows].reverse().find((r) => r.fraction && r.supply > 0n) ?? null;
-          part.receipt = pick ? { id: pick.id, note: pick.note, kind: c.KINDS[pick.kind] ?? "Receipt", face: `${c.fmt(pick.settle.faceValue, pick.settle.decimals)} ${pick.settle.symbol || "tPOT"}`, due: pick.dueDate, status: pick.status, shares: fs(pick.supply) } : null;
+          part.receipt = pick ? { id: pick.id, note: pick.note, kind: c.KINDS[pick.kind] ?? "Receipt", face: `${c.fmt(pick.settle.faceValue, pick.settle.decimals)} ${pick.settle.symbol || TOKEN}`, due: pick.dueDate, status: pick.status, shares: fs(pick.supply) } : null;
         }
         if (listings) {
           const open = listings.filter((l) => l.remaining > 0n);

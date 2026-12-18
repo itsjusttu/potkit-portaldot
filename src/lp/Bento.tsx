@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { SNAPSHOT, type Live } from "./useLive";
+import { TOKEN } from "../lib/network";
 
 /* The pinned "Live on testnet" block: three panels (Receipts, Market, Settlement) that follow the scroll. Every figure and
    every chart point comes from the chain through useLive; while the read is running the cards show skeletons, and when a
@@ -75,16 +76,16 @@ export function Bento({ live, idx, panels }: { live: Live; idx: number; panels: 
     </div>,
     // 2 · market
     <div key="m" className="lp-pg" data-ac="bronze">
-      <article className="lp-bc big"><span>tPOT traded</span>{num(live.traded, loading)}<i className="lp-cap">Share purchases over time, cumulative tPOT</i>
-        {s ? <BarsChart values={s.vol} on={idx === 1} label={`Cumulative tPOT traded: ${n2(last(s.vol))} by the last day`} /> : <Empty loading={loading} />}
+      <article className="lp-bc big"><span>{TOKEN} traded</span>{num(live.traded, loading)}<i className="lp-cap">Share purchases over time, cumulative {TOKEN}</i>
+        {s ? <BarsChart values={s.vol} on={idx === 1} label={`Cumulative ${TOKEN} traded: ${n2(last(s.vol))} by the last day`} /> : <Empty loading={loading} />}
       </article>
       <article className="lp-bc"><span>Open listings</span>{num(live.openListings, loading)}<small>Shares offered on the escrow market right now.</small></article>
       <article className="lp-bc"><span>Shares for sale</span>{num(live.sharesForSale, loading)}<small>Total remaining across open listings. Buyers can take any amount.</small></article>
     </div>,
     // 3 · settlement
     <div key="s" className="lp-pg" data-ac="green">
-      <article className="lp-bc big"><span>tPOT paid by debtors</span>{num(live.settledTotal, loading)}<i className="lp-cap">Debtor payments over time, cumulative tPOT, all cycles</i>
-        {s ? <LineChart values={s.settled} on={idx === 2} label={`Cumulative tPOT paid by debtors: ${n2(last(s.settled))} by the last day`} /> : <Empty loading={loading} />}
+      <article className="lp-bc big"><span>{TOKEN} paid by debtors</span>{num(live.settledTotal, loading)}<i className="lp-cap">Debtor payments over time, cumulative {TOKEN}, all cycles</i>
+        {s ? <LineChart values={s.settled} on={idx === 2} label={`Cumulative ${TOKEN} paid by debtors: ${n2(last(s.settled))} by the last day`} /> : <Empty loading={loading} />}
       </article>
       <article className="lp-bc"><span>Receipts settled now</span>{num(live.rows.length ? settled : null, loading)}<small>Paid in full, current cycle.</small></article>
       <article className="lp-bc"><span>Past due and unpaid</span>{num(live.rows.length ? overdue : null, loading, overdue ? "late" : "")}<small>Nothing is collected automatically: holders are paid only when the debtor pays.</small></article>

@@ -10,6 +10,7 @@ import { exceedsDecimals } from "../lib/settlecheck";
 import { day, N, pct, SettleBadge, Term, Why, txBlock, useWatch, WatchBtn } from "./shared";
 import { ReceiptThumb } from "./ReceiptThumb";
 import { issuerRecord, recordLabel } from "./insights";
+import { TOKEN } from "../lib/network";
 
 type Card = { l: Listing; r: Row; price: number; face: number; discount: number; ret: number; apr: number | null; days: number; progress: number | null; state: "Open" | "Due soon" | "Overdue" | "Settled" };
 type Allocation = { item: Card; amount: bigint; cost: bigint };
@@ -105,7 +106,7 @@ export function Trade({ c }: { c: Ctx }) {
   const sellPriceOk = /^\d+(\.\d+)?$/.test(sellPrice.trim()) && !exceedsDecimals(sellPrice, 18) && parseUnits(sellPrice.trim(), 18) > 0n;
   const sellAmountError = !sellAmt ? "" : !sellAmtOk ? "Enter a positive share amount." : !sellRow ? "" : exceedsDecimals(sellAmt, 18) ? "Use up to 18 decimal places." : parseUnits(sellAmt.trim(), 18) > sellHeld ? `You hold only ${fmtShares(sellHeld)} ${shareUnit(sellHeld)}.` : "";
   const sellValid = Boolean(sellRow) && sellAmtOk && !sellAmountError && sellPriceOk;
-  const sellPriceError = !sellPriceOk ? "Enter a positive price in tPOT, with at most 18 decimal places." : "";
+  const sellPriceError = !sellPriceOk ? `Enter a positive price in ${TOKEN}, with at most 18 decimal places.` : "";
   const sellApr = sellFace > 0 && sellRow?.dueDate && daysTo(sellRow.dueDate) > 0 ? (1 - Number(sellPrice) / sellFace) * 365 / daysTo(sellRow.dueDate) : null;
   const sellDays = sellRow?.dueDate ? Math.max(0, daysTo(sellRow.dueDate)) : 0;
   const targetPrice = (apr: number) => Math.max(0.00000001, sellFace * (1 - Math.min(.99, (apr / 100) * sellDays / 365)));
@@ -120,7 +121,7 @@ export function Trade({ c }: { c: Ctx }) {
   let budgetRaw = 0n;
   let budgetPrecisionError = false;
   if (/^\d+(\.\d+)?$/.test(quickBudget.trim())) { if (exceedsDecimals(quickBudget, 18)) budgetPrecisionError = true; else budgetRaw = parseUnits(quickBudget.trim(), 18); }
-  const budgetError = budgetPrecisionError ? "Use up to 18 decimal places." : budgetRaw <= 0n ? "Enter a positive tPOT amount." : "";
+  const budgetError = budgetPrecisionError ? "Use up to 18 decimal places." : budgetRaw <= 0n ? `Enter a positive ${TOKEN} amount.` : "";
   const quote: Allocation[] = [];
   let budgetLeft = budgetRaw;
   const quoteCandidates = eligible.filter((x) => x.l.seller !== c.account && x.l.price > 0n).sort((a, b) => a.l.price < b.l.price ? -1 : a.l.price > b.l.price ? 1 : a.l.lid - b.l.lid);
@@ -150,12 +151,12 @@ export function Trade({ c }: { c: Ctx }) {
 
   return (
     <div className="trade">
-      <section className="trade-intro"><div><p className="kicker">Markets · Portaldot V3</p><h1>Trade</h1><p>Compare listings by price, discount and due date. Payouts are not guaranteed.</p></div><div className="trade-intro-stats"><span><b>{buyable.length}</b> open listings</span><span><b>{num(buyable.reduce((s, x) => s + x.price * Number(x.l.remaining) / 1e18, 0))}</b> tPOT listed</span></div></section>
+      <section className="trade-intro"><div><p className="kicker">Markets · Portaldot V3</p><h1>Trade</h1><p>Compare listings by price, discount and due date. Payouts are not guaranteed.</p></div><div className="trade-intro-stats"><span><b>{buyable.length}</b> open listings</span><span><b>{num(buyable.reduce((s, x) => s + x.price * Number(x.l.remaining) / 1e18, 0))}</b> {TOKEN} listed</span></div></section>
       <section className="trade-kpis" aria-label="Market overview">
         <article><small>Best APR</small><strong className="yield-text">{bestYield ? pct(bestYield.apr!) : "—"}</strong><span>{bestYield ? `KIT#${bestYield.r.id} · due in ${Math.ceil(bestYield.days)}d` : "No eligible listings"}</span></article>
         <article><small>Average discount</small><strong>{openAvgDiscount === null ? "—" : pct(openAvgDiscount)}</strong><span>Across buyable listings</span></article>
         <article><small>Open listings</small><strong>{buyable.length}</strong><span>{num(buyable.reduce((s, x) => s + Number(x.l.remaining) / 1e18, 0), 2)} shares available</span></article>
-        <article><small>24h volume</small><strong>{c.eventsLoading ? "…" : c.eventsOk ? `${fmt(volume24hRaw, 18)} tPOT` : "—"}</strong><span>{c.eventsLoading ? "Reading chain activity" : c.eventsOk ? `${buys24h.length} buy${buys24h.length === 1 ? "" : "s"}` : "History unavailable"}</span></article>
+        <article><small>24h volume</small><strong>{c.eventsLoading ? "…" : c.eventsOk ? `${fmt(volume24hRaw, 18)} ${TOKEN}` : "—"}</strong><span>{c.eventsLoading ? "Reading chain activity" : c.eventsOk ? `${buys24h.length} buy${buys24h.length === 1 ? "" : "s"}` : "History unavailable"}</span></article>
       </section>
       {cards.length > 0 && <div className="trade-bar" role="search">
         <div className="tb-search"><Ico n="search" /><input aria-label="Search listings" placeholder="Search invoice, id or kind" value={q} onChange={(e) => setQ(e.target.value)} /></div>
@@ -192,7 +193,7 @@ export function Trade({ c }: { c: Ctx }) {
                     const due = x.state === "Settled" ? "Settled" : x.state === "Overdue" ? "Overdue" : x.r.dueDate ? `${Math.ceil(x.days)}d` : "No due";
                     return <div className={`trade-row ${open === x.l.lid ? "trade-row-selected" : ""} ${!tradable ? "trade-row-closed" : ""}`} role="row" key={x.l.lid}>
                       <button type="button" className="trade-row-invoice" onClick={() => selectListing(x)} aria-label={`View ${x.r.note}, invoice ${x.r.id}`} aria-pressed={open === x.l.lid}><ReceiptThumb id={x.r.id} status={x.r.status} /><span><b>{x.r.note}</b><small className="trade-issuer">Issuer: {recordLabel(recordOf(x))}</small><small>KIT#{x.r.id} · {KINDS[x.r.kind]}{x.l.seller === c.account ? " · Your listing" : ""}{x === bestVisibleYield && <i className="trade-best-badge">Best yield</i>}<i className={`trade-status-tag ${x.state.toLowerCase().replace(" ", "-")}`}>{x.state}</i></small></span></button>
-                      <span className="trade-row-price">{num(x.price)} <small>tPOT</small></span>
+                      <span className="trade-row-price">{num(x.price)} <small>{TOKEN}</small></span>
                       <span className="trade-row-discount">{x.face ? pct(x.discount) : "—"}</span>
                       <span className="trade-row-apr">{x.apr !== null ? pct(x.apr) : "—"}</span>
                       <span className="trade-row-due">{due}</span>
@@ -205,11 +206,11 @@ export function Trade({ c }: { c: Ctx }) {
                     const original = initialByListing.get(x.l.lid);
                     const filled = original !== undefined && original > x.l.remaining ? original - x.l.remaining : 0n;
                     const ratio = original ? Number((filled * 10_000n) / original) / 100 : null;
-                    return <div className="trade-my-row" key={x.l.lid}><div><b>KIT#{x.r.id}</b><small>{x.r.note}</small></div><span>{num(x.price)} tPOT</span><strong className="trade-row-apr">{x.apr === null ? "—" : pct(x.apr)}</strong><div className="trade-fill"><i style={{ width: `${ratio ?? 0}%` }} /></div><small>{ratio === null ? `${fmtShares(x.l.remaining)} ${shareUnit(x.l.remaining)} remaining · fill data unavailable` : `${ratio.toFixed(0)}% · ${units(filled)}/${units(original!)} filled`}</small><button className="btn sm" disabled={dis} title={walletReason || (c.v2 && x.r.settle.settled ? "Close: the invoice is paid, so the escrowed shares are paid out to you in tPOT" : "Cancel and return remaining shares")} onClick={() => void c.run(`cancel${x.l.lid}`, async () => { const h = await cancelListing(c.ready(), c.market as Address, x.l.lid); c.note(c.v2 && x.r.settle.settled ? "Listing closed" : "Listing cancelled", `#${x.l.lid}`, h); })}>{c.v2 && x.r.settle.settled ? "Close" : "Cancel"}</button></div>;
+                    return <div className="trade-my-row" key={x.l.lid}><div><b>KIT#{x.r.id}</b><small>{x.r.note}</small></div><span>{num(x.price)} {TOKEN}</span><strong className="trade-row-apr">{x.apr === null ? "—" : pct(x.apr)}</strong><div className="trade-fill"><i style={{ width: `${ratio ?? 0}%` }} /></div><small>{ratio === null ? `${fmtShares(x.l.remaining)} ${shareUnit(x.l.remaining)} remaining · fill data unavailable` : `${ratio.toFixed(0)}% · ${units(filled)}/${units(original!)} filled`}</small><button className="btn sm" disabled={dis} title={walletReason || (c.v2 && x.r.settle.settled ? `Close: the invoice is paid, so the escrowed shares are paid out to you in ${TOKEN}` : "Cancel and return remaining shares")} onClick={() => void c.run(`cancel${x.l.lid}`, async () => { const h = await cancelListing(c.ready(), c.market as Address, x.l.lid); c.note(c.v2 && x.r.settle.settled ? "Listing closed" : "Listing cancelled", `#${x.l.lid}`, h); })}>{c.v2 && x.r.settle.settled ? "Close" : "Cancel"}</button></div>;
                   })}
                 </div>}
               </div>
-              <section className="card trade-charts"><header><div><p className="kicker">Market activity</p><h2 className="h-sub">Last trades</h2></div><small>On-chain price · tPOT / share</small></header><div className="trade-chart-grid">{[...new Map(marketEvents.filter((e) => e.kind === "buy").map((e) => [e.id, e])).values()].slice(0, 5).map((e) => { const values = tradesByReceipt.get(e.id) ?? []; const last = values.at(-1); return <article key={e.id}><div><b>KIT#{e.id}</b><small>{last === undefined ? "—" : `${num(last)} tPOT`}</small></div>{values.length > 1 ? <Sparkline values={values} /> : <small className="muted">1 trade so far, no price history yet</small>}</article>; })}{!marketEvents.some((e) => e.kind === "buy") && <p className="muted">No on-chain buy trades to chart yet.</p>}</div></section>
+              <section className="card trade-charts"><header><div><p className="kicker">Market activity</p><h2 className="h-sub">Last trades</h2></div><small>On-chain price · {TOKEN} / share</small></header><div className="trade-chart-grid">{[...new Map(marketEvents.filter((e) => e.kind === "buy").map((e) => [e.id, e])).values()].slice(0, 5).map((e) => { const values = tradesByReceipt.get(e.id) ?? []; const last = values.at(-1); return <article key={e.id}><div><b>KIT#{e.id}</b><small>{last === undefined ? "—" : `${num(last)} ${TOKEN}`}</small></div>{values.length > 1 ? <Sparkline values={values} /> : <small className="muted">1 trade so far, no price history yet</small>}</article>; })}{!marketEvents.some((e) => e.kind === "buy") && <p className="muted">No on-chain buy trades to chart yet.</p>}</div></section>
               </>
             )}
         </section>
@@ -218,19 +219,19 @@ export function Trade({ c }: { c: Ctx }) {
         {sel && detailsOpen && <section className="card trade-selection-panel" aria-label="Selected listing details">
           <header><div><p className="kicker">Selected listing</p><h2 className="h-sub">#{sel.r.id} · {sel.r.note}</h2></div><button type="button" className="btn sm" onClick={() => { setDetailsOpen(false); setOpen(null); }}>Close</button></header>
           <div className="tags"><SettleBadge r={sel.r} /></div>
-          <dl className="facts compact"><div><dt>Price / share</dt><dd className="num">{num(sel.price)} tPOT</dd></div><div><dt>Face / share</dt><dd className="num">{sel.face ? `${num(sel.face)} tPOT` : "no terms"}</dd></div><div><dt>Discount</dt><dd className="num">{sel.face ? pct(sel.discount) : "—"}</dd></div><div><dt><Term k="apr">Est. APR</Term></dt><dd className="num">{sel.apr !== null ? <>{pct(sel.apr)} <small className="muted">estimate</small></> : "—"}</dd></div><div><dt>Issuer record</dt><dd>{recordLabel(recordOf(sel))}</dd></div><div><dt>Due</dt><dd>{sel.r.dueDate ? day(sel.r.dueDate) : "—"}</dd></div><div><dt>Available</dt><dd className="num">{fmtShares(sel.l.remaining)}</dd></div></dl>
+          <dl className="facts compact"><div><dt>Price / share</dt><dd className="num">{num(sel.price)} {TOKEN}</dd></div><div><dt>Face / share</dt><dd className="num">{sel.face ? `${num(sel.face)} ${TOKEN}` : "no terms"}</dd></div><div><dt>Discount</dt><dd className="num">{sel.face ? pct(sel.discount) : "—"}</dd></div><div><dt><Term k="apr">Est. APR</Term></dt><dd className="num">{sel.apr !== null ? <>{pct(sel.apr)} <small className="muted">estimate</small></> : "—"}</dd></div><div><dt>Issuer record</dt><dd>{recordLabel(recordOf(sel))}</dd></div><div><dt>Due</dt><dd>{sel.r.dueDate ? day(sel.r.dueDate) : "—"}</dd></div><div><dt>Available</dt><dd className="num">{fmtShares(sel.l.remaining)}</dd></div></dl>
                     {sel.l.seller === c.account ? <button className="btn block" onClick={() => openBuy(sel)}>Manage listing</button> : sel.state === "Settled" || sel.state === "Overdue" ? <ClosedWhy state={sel.state} onPortfolio={() => c.setTab("portfolio")} /> : <button className="btn block" onClick={() => openBuy(sel)}>Buy shares</button>}
         </section>}
         {c.market && <div className="trade-panel-tabs" role="tablist" aria-label="Trade actions">{([["quick", "Quick buy"], ["sell", "Sell"]] as const).map(([k, label]) => <button key={k} type="button" role="tab" id={`tab-${k}`} aria-selected={panel === k} aria-controls={k === "quick" ? "quick-buy" : "sell"} className={panel === k ? "on" : ""} onClick={() => setPanel(k)}>{label}</button>)}</div>}
         {c.market && panel === "quick" && <section className="card quick-buy-panel" id="quick-buy" role="tabpanel" aria-labelledby="tab-quick" aria-label="Quick buy">
           <header><div><p className="kicker">Quote across live listings</p><h2 className="h-sub">Quick buy</h2></div><small>Lowest price first</small></header>
           <label htmlFor="quick-budget">Spend</label>
-          <div className="trade-budget-input"><input id="quick-budget" inputMode="decimal" value={quickBudget} aria-label="Spend amount in tPOT" aria-invalid={Boolean(budgetError)} aria-describedby={budgetError ? "quick-budget-error" : undefined} onChange={(e) => setQuickBudget(e.target.value)} /><span>tPOT</span></div>
+          <div className="trade-budget-input"><input id="quick-budget" inputMode="decimal" value={quickBudget} aria-label={`Spend amount in ${TOKEN}`} aria-invalid={Boolean(budgetError)} aria-describedby={budgetError ? "quick-budget-error" : undefined} onChange={(e) => setQuickBudget(e.target.value)} /><span>{TOKEN}</span></div>
           {budgetError && <small id="quick-budget-error" className="field-error" role="alert">{budgetError}</small>}
-          <dl className="facts compact trade-quote-facts"><div className="you-pay"><dt>You pay</dt><dd>{quote.length ? `${displayToken(quoteCost)} tPOT` : "—"}</dd></div><div className="you-get"><dt>You receive</dt><dd>{displayToken(quoteShares, 18, 2)}</dd></div><div><dt>Estimated payout at due</dt><dd>{quote.length ? `${displayToken(quotePayout)} tPOT` : "—"}</dd></div><div><dt>Estimated profit</dt><dd className={quotePayout >= quoteCost ? "yield-text" : "negative-text"}>{quote.length ? `${displayToken(quotePayout - quoteCost)} tPOT` : "—"}</dd></div><div><dt>Weighted APR</dt><dd className="yield-text">{quoteApr === null ? "—" : pct(quoteApr)}</dd></div></dl>
+          <dl className="facts compact trade-quote-facts"><div className="you-pay"><dt>You pay</dt><dd>{quote.length ? `${displayToken(quoteCost)} ${TOKEN}` : "—"}</dd></div><div className="you-get"><dt>You receive</dt><dd>{displayToken(quoteShares, 18, 2)}</dd></div><div><dt>Estimated payout at due</dt><dd>{quote.length ? `${displayToken(quotePayout)} ${TOKEN}` : "—"}</dd></div><div><dt>Estimated profit</dt><dd className={quotePayout >= quoteCost ? "yield-text" : "negative-text"}>{quote.length ? `${displayToken(quotePayout - quoteCost)} ${TOKEN}` : "—"}</dd></div><div><dt>Weighted APR</dt><dd className="yield-text">{quoteApr === null ? "—" : pct(quoteApr)}</dd></div></dl>
           {quote.length > 1 && <p className="trade-quote-note">This quote uses {quote.length} listings. Each fill is a separate wallet transaction; if you stop midway, earlier confirmed fills remain.</p>}
           {c.account && c.native !== null && quote.length > 0 && quoteCost > c.usdRaw && <FaucetButton account={c.account} compact onFunded={() => void c.refresh()} />}
-          <button className="btn primary block" disabled={Boolean(c.busy) || !c.market || (Boolean(c.account) && !quote.length) || (Boolean(c.account) && c.native !== null && quoteCost > c.usdRaw)} title={!c.market ? "Deploy PotKit from Issue before buying shares." : !c.account ? walletReason : c.gated ? walletReason : !quote.length ? "No affordable active listings at this spend amount." : c.native !== null && quoteCost > c.usdRaw ? "Your tPOT balance is below this quote." : undefined} onClick={() => {
+          <button className="btn primary block" disabled={Boolean(c.busy) || !c.market || (Boolean(c.account) && !quote.length) || (Boolean(c.account) && c.native !== null && quoteCost > c.usdRaw)} title={!c.market ? "Deploy PotKit from Issue before buying shares." : !c.account ? walletReason : c.gated ? walletReason : !quote.length ? "No affordable active listings at this spend amount." : c.native !== null && quoteCost > c.usdRaw ? `Your ${TOKEN} balance is below this quote.` : undefined} onClick={() => {
             if (!c.account) { c.connect(); return; }
             if (c.gated) { c.switchNetwork(); return; }
             if (!quote.length || c.native !== null && quoteCost > c.usdRaw) return;
@@ -240,7 +241,7 @@ export function Trade({ c }: { c: Ctx }) {
                 try {
                   const h = await buyShares(c.ready(), c.market as Address, allocation.item.l, units(allocation.amount));
                   filled += 1;
-                  c.note("Quick buy filled", `${fmtShares(allocation.amount)} KIT${allocation.item.r.id} for ${fmt(allocation.cost, 18)} tPOT`, h);
+                  c.note("Quick buy filled", `${fmtShares(allocation.amount)} KIT${allocation.item.r.id} for ${fmt(allocation.cost, 18)} ${TOKEN}`, h);
                 } catch (error) {
                   if (!filled) throw error;
                   if (isUserRejected(error)) {
@@ -250,15 +251,15 @@ export function Trade({ c }: { c: Ctx }) {
                   throw new Error(`Quick buy stopped after ${filled} of ${quote.length} confirmed fills. Earlier fills remain on-chain. ${error instanceof Error ? error.message : "The remaining listings were not confirmed."}`);
                 }
               }
-              toast({ kind: "ok", title: "Quick buy complete", detail: `${fmtShares(quoteShares)} ${shareUnit(quoteShares)} bought for ${fmt(quoteCost, 18)} tPOT across ${filled} listing${filled === 1 ? "" : "s"}.` });
+              toast({ kind: "ok", title: "Quick buy complete", detail: `${fmtShares(quoteShares)} ${shareUnit(quoteShares)} bought for ${fmt(quoteCost, 18)} ${TOKEN} across ${filled} listing${filled === 1 ? "" : "s"}.` });
             });
           }}>{!c.market ? "Market not configured" : !c.account ? "Connect wallet" : c.gated ? "Switch network" : c.busy === "quick-buy" ? "Confirm in wallet…" : !quote.length ? "No affordable listings" : `Buy ${fmtShares(quoteShares)} ${shareUnit(quoteShares)}`}</button>
-          <Why text={!c.market ? "Deploy PotKit from Issue before buying shares." : !c.account || c.gated ? "" : !quote.length ? "No affordable open listing at this spend amount." : c.native !== null && quoteCost > c.usdRaw ? "Your tPOT balance is lower than this quote." : c.busy ? "Another transaction is waiting for your wallet." : ""} />
+          <Why text={!c.market ? "Deploy PotKit from Issue before buying shares." : !c.account || c.gated ? "" : !quote.length ? "No affordable open listing at this spend amount." : c.native !== null && quoteCost > c.usdRaw ? `Your ${TOKEN} balance is lower than this quote.` : c.busy ? "Another transaction is waiting for your wallet." : ""} />
           <p className="apr-note" role="note">APR (annualised return) and payout figures are estimates that assume the debtor pays in full and on time. Payment is not guaranteed.</p>
         </section>}
         {c.market && panel === "sell" && <section className="card sell-panel" id="sell" role="tabpanel" aria-labelledby="tab-sell" aria-label="Sell shares">
           <h2><Ico n="tag" /> Sell shares</h2>
-          <p className="muted">Get tPOT today. Shares are held in escrow by PotKit until sold or cancelled; buyers pay you directly in the same transaction.</p>
+          <p className="muted">Get {TOKEN} today. Shares are held in escrow by PotKit until sold or cancelled; buyers pay you directly in the same transaction.</p>
           {!sellable.length ? <div className="trade-sell-empty"><p className="muted">You hold no unsettled shares. Issue an invoice first.</p><button className="btn sm primary" onClick={() => c.account ? c.setTab("issue") : c.connect()}>{c.account ? "Issue invoice" : "Connect wallet"} <Ico n="arrow" /></button></div> : (
             <>
               <label htmlFor="s-id">Receipt</label>
@@ -276,8 +277,8 @@ export function Trade({ c }: { c: Ctx }) {
               {sellRow && (
                 <dl className="facts compact">
                   <div className="you-pay"><dt>You list</dt><dd className="num">{sellAmt || "0"} KIT{sellRow.id} shares</dd></div>
-                  <div className="you-get"><dt>You receive if all sell</dt><dd className="num">{((Number(sellAmt) || 0) * (Number(sellPrice) || 0)).toLocaleString("en-US", { maximumFractionDigits: 6 })} tPOT</dd></div>
-                  <div><dt>Face / share</dt><dd className="num">{sellFace ? `${sellFace} tPOT` : "no terms"}</dd></div>
+                  <div className="you-get"><dt>You receive if all sell</dt><dd className="num">{((Number(sellAmt) || 0) * (Number(sellPrice) || 0)).toLocaleString("en-US", { maximumFractionDigits: 6 })} {TOKEN}</dd></div>
+                  <div><dt>Face / share</dt><dd className="num">{sellFace ? `${sellFace} ${TOKEN}` : "no terms"}</dd></div>
                   <div><dt>Discount offered</dt><dd className="num">{sellFace ? pct(1 - (Number(sellPrice) || 0) / sellFace) : "—"}</dd></div>
                 </dl>
               )}
@@ -288,7 +289,7 @@ export function Trade({ c }: { c: Ctx }) {
                   <button className="btn sm" onClick={() => c.setTab("issue")}>Open Issue <Ico n="arrow" /></button>
                 </div>
               )}
-              <button className="btn primary block" disabled={dis || !c.market || !sellRow || !(sellRow.settle.faceValue > 0n) || !sellRow.settle.token || !sellValid} title={!c.market ? "Deploy PotKit from Issue before listing shares." : !sellRow ? "Choose a receipt with unsettled shares." : sellAmountError || (!sellAmtOk ? "Enter a positive share amount." : !sellPriceOk ? "Enter a positive price in tPOT." : !(sellRow.settle.faceValue > 0n) ? "Lock the receipt with terms before listing shares." : walletReason)} onClick={() => {
+              <button className="btn primary block" disabled={dis || !c.market || !sellRow || !(sellRow.settle.faceValue > 0n) || !sellRow.settle.token || !sellValid} title={!c.market ? "Deploy PotKit from Issue before listing shares." : !sellRow ? "Choose a receipt with unsettled shares." : sellAmountError || (!sellAmtOk ? "Enter a positive share amount." : !sellPriceOk ? `Enter a positive price in ${TOKEN}.` : !(sellRow.settle.faceValue > 0n) ? "Lock the receipt with terms before listing shares." : walletReason)} onClick={() => {
                 if (!sellRow?.fraction) return;
                 if (!/^\d+(\.\d+)?$/.test(sellAmt.trim()) || !/^\d+(\.\d+)?$/.test(sellPrice.trim()) || !(Number(sellAmt) > 0) || !(Number(sellPrice) > 0)) { toast({ kind: "err", title: "Check the form", detail: "Enter a positive number of shares and price." }); return; }
                 setPending({ kind: "list", row: sellRow, amount: sellAmt.trim(), price: sellPrice.trim(), face: sellFace });
@@ -302,7 +303,7 @@ export function Trade({ c }: { c: Ctx }) {
 
       <Drawer open={pending?.kind === "list"} onClose={() => setPending(null)} kicker="Confirm listing" title={pending?.kind === "list" ? `List shares of #${pending.row.id}` : ""}>
         {pending?.kind === "list" && (() => {
-          const a = Number(pending.amount), p = Number(pending.price), sym = pending.row.settle.symbol || "tPOT";
+          const a = Number(pending.amount), p = Number(pending.price), sym = pending.row.settle.symbol || TOKEN;
           const d = pending.face ? 1 - p / pending.face : 0;
           return (
             <>
@@ -331,8 +332,8 @@ export function Trade({ c }: { c: Ctx }) {
           <>
             <div className="tags"><SettleBadge r={sel.r} /></div>
             <dl className="facts">
-              <div><dt>Price</dt><dd className="num">{sel.price} tPOT / share</dd></div>
-              <div><dt>Face / share</dt><dd className="num">{sel.face ? `${sel.face} tPOT` : "no terms"}</dd></div>
+              <div><dt>Price</dt><dd className="num">{sel.price} {TOKEN} / share</dd></div>
+              <div><dt>Face / share</dt><dd className="num">{sel.face ? `${sel.face} ${TOKEN}` : "no terms"}</dd></div>
               <div><dt><Term k="discount">Discount</Term></dt><dd className="num pos">{sel.face ? pct(sel.discount) : "—"}</dd></div>
               <div><dt><Term k="apr">Est. APR</Term></dt><dd className="num">{sel.apr !== null ? <><span className="yield-text">{pct(sel.apr)}</span> <small className="muted">estimate, not promised</small></> : "—"}</dd></div>
               <div><dt>Due</dt><dd>{sel.r.dueDate ? day(sel.r.dueDate) : "—"}</dd></div>
@@ -352,18 +353,18 @@ export function Trade({ c }: { c: Ctx }) {
                 {buyError && <small id="b-amt-error" className="field-error" role="alert">{buyError}</small>}
                 <div className="trade-amount-presets" aria-label="Choose buy amount">{[25, 50, 100].map((p) => <button type="button" key={p} onClick={() => setAmt(units((sel.l.remaining * BigInt(p)) / 100n))}>{p === 100 ? "Buy all" : `${p}%`}</button>)}</div>
                 <dl className="facts compact">
-                  <div className="you-pay"><dt>You pay</dt><dd className="num">{buyValid ? `${fmt(buyCost, 18)} tPOT` : "—"}</dd></div>
+                  <div className="you-pay"><dt>You pay</dt><dd className="num">{buyValid ? `${fmt(buyCost, 18)} ${TOKEN}` : "—"}</dd></div>
                   <div className="you-get"><dt>You receive now</dt><dd className="num">{buyValid ? `${buyAmount} KIT${sel.r.id} shares` : "—"}</dd></div>
-                  <div><dt>Payout if fully paid</dt><dd className="num">{sel.face && buyValid ? `${fmt(buyPayout, 18)} tPOT` : "—"}</dd></div>
-                  <div><dt>Estimated spread</dt><dd className="num pos">{sel.face && buyValid ? `${fmt(buyPayout - buyCost, 18)} tPOT` : "—"}</dd></div>
-                  <div><dt>Your tPOT</dt><dd className="num" title={c.usdBal || undefined}>{c.native === null ? "—" : `${num(Number(c.native) / 1e18, 4)} tPOT`}</dd></div>
+                  <div><dt>Payout if fully paid</dt><dd className="num">{sel.face && buyValid ? `${fmt(buyPayout, 18)} ${TOKEN}` : "—"}</dd></div>
+                  <div><dt>Estimated spread</dt><dd className="num pos">{sel.face && buyValid ? `${fmt(buyPayout - buyCost, 18)} ${TOKEN}` : "—"}</dd></div>
+                  <div><dt>Your {TOKEN}</dt><dd className="num" title={c.usdBal || undefined}>{c.native === null ? "—" : `${num(Number(c.native) / 1e18, 4)} ${TOKEN}`}</dd></div>
                 </dl>
                 {c.account && c.native !== null && buyValid && c.usdRaw < buyCost && (
                   <FaucetButton account={c.account} compact onFunded={() => void c.refresh()} />
                 )}
                 <button className="btn primary block" disabled={Boolean(c.busy) || (Boolean(c.account) && !buyValid)} title={!c.account ? walletReason : c.gated ? walletReason : !buyValid ? (buyError || "Enter a share amount to continue.") : undefined} onClick={() => { if (!c.account) { c.connect(); return; } if (c.gated) { c.switchNetwork(); return; } if (!buyValid) return; void c.run(`buy${sel.l.lid}`, async () => {
                   const h = await buyShares(c.ready(), c.market as Address, sel.l, buyAmount);
-                  c.note("Shares bought", `${buyAmount} KIT${sel.r.id} for ${fmt(buyCost, 18)} tPOT · from ${short(sel.l.seller)}`, h); setOpen(null); setPending(null); setAmt("");
+                  c.note("Shares bought", `${buyAmount} KIT${sel.r.id} for ${fmt(buyCost, 18)} ${TOKEN} · from ${short(sel.l.seller)}`, h); setOpen(null); setPending(null); setAmt("");
                 }); }}>{c.busy === `buy${sel.l.lid}` ? "Confirm in wallet…" : !c.account ? "Connect wallet" : c.gated ? "Switch network" : !buyValid ? "Enter an amount" : "Confirm"}</button>
                 <p className="payout-note" role="note"><b>Illustrative payout only.</b> This estimate assumes the debtor pays the full face value. Payment is not guaranteed; an overdue invoice can remain unpaid. Actual claims are pro-rata to the amount received on-chain.</p>
               </div>

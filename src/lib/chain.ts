@@ -16,7 +16,7 @@ import {
 } from "viem";
 import { Fraction, Lens, PotKit, REASON_CODES } from "../generated/artifacts";
 import { selectedProvider } from "./wallets";
-import { NETWORK } from "./network";
+import { NETWORK, TOKEN } from "./network";
 import { settleValue } from "./settlecheck";
 import { backoffMs, isTransient, loadStep, onScanOk, onScanRefused, saveStep, SCAN_MIN, startScan, TRANSIENT_RETRIES } from "./scanstep";
 
@@ -97,13 +97,14 @@ const rawWallet = () => {
 };
 /** Gas + fee plan for a write.
  *  - gas: +20% on top of the RPC's estimate (Portaldot's eth_estimateGas can come in slightly low). On Portaldot the
- *    estimate also covers the storage deposit, so the gas limit is worth hundreds of tPOT on a deploy: the buffer is
+ *    estimate also covers the storage deposit, so the gas limit is worth tens to hundreds of tokens on a deploy (about 72 on the
+ *    testnet since the 9 Dec 2026 deposit cut, about 360 at the old level; see costs in netconfig.js): the buffer is
  *    capped so gas × fee + value never exceeds the sender's balance (a wallet / node rejects a tx whose *maximum*
  *    cost is above the balance, even though only the used gas is charged). Never below the raw estimate.
  *  - fee: we pass the chain's own gas price as maxFeePerGas with a zero tip. Left to itself a wallet adds its usual
  *    priority fee (e.g. 1.5 gwei) and a base-fee multiplier, which on Portaldot (base fee ≈ 39,000 wei) would show
  *    an absurd maximum fee and fail with "insufficient funds". Portaldot's base fee is constant. */
-const KEEP = 10n ** 18n; // keep 1 tPOT of headroom (existential deposit + per-tx fee) when the buffer has to shrink
+const KEEP = 10n ** 18n; // keep 1 token of headroom (existential deposit + per-tx fee) when the buffer has to shrink
 export function gasPlan(estimate: bigint, fee: bigint, balance: bigint | undefined, value = 0n): bigint {
   const want = (estimate * 12n) / 10n;
   if (balance === undefined || fee <= 0n) return want;
@@ -193,7 +194,7 @@ const REASONS: Record<string, string> = {
   allowance: "Token allowance too low.",
   "due date": "Due date must be in the future.",
   "own listing": "You cannot buy your own listing.",
-  value: "The tPOT sent does not match the price; reload and try again.",
+  value: `The ${TOKEN} sent does not match the price; reload and try again.`,
   "not seller": "Only the seller can cancel before the invoice is settled.",
   closed: "That listing is closed.",
   "no listing": "That listing does not exist.",
@@ -201,7 +202,7 @@ const REASONS: Record<string, string> = {
   units: "Units must be between 1 and 1,000,000,000,000.",
   receiver: "The receiving contract does not accept ERC-721 receipts.",
   zero: "The zero address is not allowed.",
-  pay: "The transfer failed: the receiving address does not accept tPOT. Withdraw to another address.",
+  pay: `The transfer failed: the receiving address does not accept ${TOKEN}. Withdraw to another address.`,
   clone: "Could not create the share token.",
 };
 const CODES = REASON_CODES as Record<string, string>;
@@ -302,7 +303,7 @@ async function confirm(hash: Hash) {
 export type DeployStep = { key: "kit"; address: Address; block: bigint; hash: Hash };
 /** Pseudo-address for "native tPOT" as a payment token (settlement and market prices are in tPOT). */
 export const NATIVE = "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE" as Address;
-export const PAY_SYMBOL = "tPOT";
+export const PAY_SYMBOL = TOKEN;
 export const PAY_DECIMALS = 18;
 
 /** Deploys PotKit — one transaction. `onStep` fires as soon as it confirms (persist it!). */
@@ -375,7 +376,7 @@ export async function settle(account: Address, kit: Address, id: number) {
   const raw = s ? settleValue(s.faceValue, s.settled) : null;
   if (raw === null) throw new Error(s?.settled ? "This invoice is already paid." : "This receipt has no payment terms yet, so it cannot be paid.");
   const balance = await reader.getBalance({ address: account });
-  if (balance < raw) throw new Error(`Not enough tPOT: paying ${fmt(raw, PAY_DECIMALS)} ${PAY_SYMBOL} needs more than your balance of ${fmt(balance, PAY_DECIMALS)} ${PAY_SYMBOL} (plus gas: on Portaldot settling also locks a ~4 tPOT storage deposit).`);
+  if (balance < raw) throw new Error(`Not enough ${TOKEN}: paying ${fmt(raw, PAY_DECIMALS)} ${PAY_SYMBOL} needs more than your balance of ${fmt(balance, PAY_DECIMALS)} ${PAY_SYMBOL} (plus gas: on Portaldot settling also locks a storage deposit of about ${NETWORK.costs.slot} ${TOKEN}).`);
   const hash = await wallet().writeContract({ address: kit, abi: PotKit.abi, functionName: "settle", args: [BigInt(id)], value: raw, account, chain: portaldot });
   await confirm(hash);
   return { hash, value: raw };

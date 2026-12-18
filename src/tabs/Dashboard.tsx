@@ -10,6 +10,7 @@ import { EV_ICON } from "./Explore";
 import { periodDelta, settlementSplit } from "./insights";
 import { MaturityStrip } from "./MaturityStrip";
 import { SalePlanner } from "./SalePlanner";
+import { TOKEN } from "../lib/network";
 
 type Scope = "all" | "action" | "market" | "settled";
 type R = Ctx["rows"][number];
@@ -18,7 +19,7 @@ const tpot = (v: bigint) => Number(v) / 1e18;
 const ago = (t: number) => { const s = Date.now() / 1000 - t; return s < 3600 ? `${Math.max(1, Math.floor(s / 60))}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : fmtDay(new Date(t * 1000)); };
 
 /** Big figure with the decimals dimmed, e.g. 12<small>.5</small> tPOT. */
-const Big = ({ v }: { v: string }) => { const [i, d] = v.split("."); return <span className="nv-big num"><CountUp v={i!} />{d ? <small>.{d}</small> : null}<em>tPOT</em></span>; };
+const Big = ({ v }: { v: string }) => { const [i, d] = v.split("."); return <span className="nv-big num"><CountUp v={i!} />{d ? <small>.{d}</small> : null}<em>{TOKEN}</em></span>; };
 
 export function Dashboard({ c }: { c: Ctx }) {
   const [scope, setScope] = useState<Scope>("all");
@@ -46,7 +47,7 @@ export function Dashboard({ c }: { c: Ctx }) {
   const claimTotal = [...c.claims.values()].reduce((s, v) => s + v, 0n);
   const pending = active.filter(needsAction).length;
   const attention = [
-    ...market.filter((r) => r.settle.settled && (c.claims.get(r.id) ?? 0n) > 0n).map((r) => ({ r, why: `Paid. ${fmt(c.claims.get(r.id) ?? 0n, 18)} tPOT ready for you`, label: "Claim payout", go: () => c.setTab("portfolio") })),
+    ...market.filter((r) => r.settle.settled && (c.claims.get(r.id) ?? 0n) > 0n).map((r) => ({ r, why: `Paid. ${fmt(c.claims.get(r.id) ?? 0n, 18)} ${TOKEN} ready for you`, label: "Claim payout", go: () => c.setTab("portfolio") })),
     ...active.filter((r) => !r.fraction).map((r) => ({ r, why: "Minted but not locked: add terms to issue shares", label: "Add terms", go: () => c.setTab("issue", { id: String(r.id) }) })),
     ...active.filter((r) => r.status === "Overdue").map((r) => ({ r, why: "Past due and unpaid; nothing is collected automatically", label: "View proof", go: () => c.setTab("verify", { id: String(r.id) }) })),
   ].slice(0, 4);
@@ -68,7 +69,7 @@ export function Dashboard({ c }: { c: Ctx }) {
   const rated = split.onTime + split.late;
   const nextDue = [...openRows].filter((r) => r.dueDate > now).sort((a, b) => a.dueDate - b.dueDate)[0];
   const upcoming = [...openRows].filter((r) => r.dueDate).sort((a, b) => a.dueDate - b.dueDate).slice(0, 4);
-  const pins = openRows.filter((r) => r.dueDate).map((r) => ({ id: r.id, due: r.dueDate, face: faceValueOf(r) ? `${fmt(faceValueOf(r), r.settle.decimals)} tPOT` : "Terms pending", status: r.status }));
+  const pins = openRows.filter((r) => r.dueDate).map((r) => ({ id: r.id, due: r.dueDate, face: faceValueOf(r) ? `${fmt(faceValueOf(r), r.settle.decimals)} ${TOKEN}` : "Terms pending", status: r.status }));
   const nextDays = nextDue ? Math.ceil((nextDue.dueDate - now) / 86400) : null;
   const latest = [...market].filter((r) => r.fraction).sort((a, b) => b.id - a.id)[0];
   const steps = lifecycleSteps(c);
@@ -90,19 +91,19 @@ export function Dashboard({ c }: { c: Ctx }) {
 
         <div className="nv-kpis">
           <button type="button" className="nv-card nv-kpi" style={{ "--i": 7 } as React.CSSProperties} onClick={() => c.setTab("trade")}><span>Open listings</span><b className="num">{c.loading ? <i className="skel kpi-skel" role="status" aria-label="Loading" /> : open.length}</b><small>{fmtShares(sharesForSale)} {shareUnit(sharesForSale)} listed{closedListings ? ` · ${closedListings} closed, past due` : ""}</small></button>
-          <button type="button" className="nv-card nv-kpi" style={{ "--i": 8 } as React.CSSProperties} onClick={() => c.setTab("trade")}><span>Traded volume</span><b className="num">{c.eventsOk ? `${fmt(traded, 18)} tPOT` : "—"}</b><small>{buyEvents.length} buy{buyEvents.length === 1 ? "" : "s"} in scanned events</small></button>
-          <button type="button" className="nv-card nv-kpi" style={{ "--i": 9 } as React.CSSProperties} title="Adds up every settlement payment found in the scanned events, including receipts that were redeemed afterwards. 'Paid now' counts receipts that are currently marked Settled." onClick={() => c.setTab("explore")}><span>Settled</span><b className="num">{c.eventsOk ? `${fmt(settledTotal, 18)} tPOT` : "—"}</b><small>{c.eventsOk ? `${settleEvents.length} payment${settleEvents.length === 1 ? "" : "s"} received, all cycles · ` : ""}{settledRows.length} receipt{settledRows.length === 1 ? "" : "s"} paid now</small></button>
+          <button type="button" className="nv-card nv-kpi" style={{ "--i": 8 } as React.CSSProperties} onClick={() => c.setTab("trade")}><span>Traded volume</span><b className="num">{c.eventsOk ? `${fmt(traded, 18)} ${TOKEN}` : "—"}</b><small>{buyEvents.length} buy{buyEvents.length === 1 ? "" : "s"} in scanned events</small></button>
+          <button type="button" className="nv-card nv-kpi" style={{ "--i": 9 } as React.CSSProperties} title="Adds up every settlement payment found in the scanned events, including receipts that were redeemed afterwards. 'Paid now' counts receipts that are currently marked Settled." onClick={() => c.setTab("explore")}><span>Settled</span><b className="num">{c.eventsOk ? `${fmt(settledTotal, 18)} ${TOKEN}` : "—"}</b><small>{c.eventsOk ? `${settleEvents.length} payment${settleEvents.length === 1 ? "" : "s"} received, all cycles · ` : ""}{settledRows.length} receipt{settledRows.length === 1 ? "" : "s"} paid now</small></button>
         </div>
 
         <div className="nv-row">
           <article className="nv-card nv-due" style={{ "--i": 1 } as React.CSSProperties} aria-labelledby="nv-due">
             <header><span className="nv-ico"><Ico n="clock" /></span><h2 id="nv-due">Upcoming payments</h2><button type="button" className="nv-link" onClick={() => c.setTab("explore")}>View receipts <Ico n="arrow" size={14} /></button></header>
-            {upcoming.length ? <ol className="lg">{upcoming.map((r) => <li key={r.id} data-status={r.status}><time className="lg-date num" dateTime={new Date(r.dueDate * 1000).toISOString().slice(0, 10)}>{fmtDay(new Date(r.dueDate * 1000))}</time><span className="lg-t"><b>{r.note || KINDS[r.kind]}</b><small>#{r.id} · {r.status}</small></span><i className="lg-lead" aria-hidden /><b className="lg-v num">{faceValueOf(r) ? `${fmt(faceValueOf(r), r.settle.decimals)} tPOT` : "—"}</b></li>)}</ol> : <p className="db-none">No upcoming due date.</p>}
+            {upcoming.length ? <ol className="lg">{upcoming.map((r) => <li key={r.id} data-status={r.status}><time className="lg-date num" dateTime={new Date(r.dueDate * 1000).toISOString().slice(0, 10)}>{fmtDay(new Date(r.dueDate * 1000))}</time><span className="lg-t"><b>{r.note || KINDS[r.kind]}</b><small>#{r.id} · {r.status}</small></span><i className="lg-lead" aria-hidden /><b className="lg-v num">{faceValueOf(r) ? `${fmt(faceValueOf(r), r.settle.decimals)} ${TOKEN}` : "—"}</b></li>)}</ol> : <p className="db-none">No upcoming due date.</p>}
             {nextDays !== null && <p className="lg-next muted">Next due in {nextDays} day{nextDays === 1 ? "" : "s"}: #{nextDue!.id}</p>}
           </article>
           <button type="button" className="nv-card nv-receipt" style={{ "--i": 10 } as React.CSSProperties} onClick={() => latest && c.setTab("verify", { id: String(latest.id) })} disabled={!latest} aria-label={latest ? `Verify latest receipt ${latest.id}` : "No receipt yet"}>
             <header><span className="nv-ico"><Ico n="shield" /></span><h2>Latest receipt</h2>{latest && <Ico n="arrow" size={14} />}</header>
-            {latest ? <div className="nv-rcard"><span className="nv-rcard-top"><img src="/potkit-p-circle-black.svg" alt="" width={18} height={18} /> PotKit receipt <b className="num">#{latest.id}</b></span><span className="nv-rcard-note">{latest.note || KINDS[latest.kind]}</span><span className="nv-rcard-foot"><span className="num">{fmt(faceValueOf(latest), 18)} tPOT</span><span className="num">{latest.dueDate ? day(latest.dueDate) : "No due date"}</span></span></div> : <p className="db-none">No receipt has been locked yet.</p>}
+            {latest ? <div className="nv-rcard"><span className="nv-rcard-top"><img src="/potkit-p-circle-black.svg" alt="" width={18} height={18} /> PotKit receipt <b className="num">#{latest.id}</b></span><span className="nv-rcard-note">{latest.note || KINDS[latest.kind]}</span><span className="nv-rcard-foot"><span className="num">{fmt(faceValueOf(latest), 18)} {TOKEN}</span><span className="num">{latest.dueDate ? day(latest.dueDate) : "No due date"}</span></span></div> : <p className="db-none">No receipt has been locked yet.</p>}
             <span className="nv-podium" aria-hidden />
           </button>
         </div>
@@ -118,7 +119,7 @@ export function Dashboard({ c }: { c: Ctx }) {
                 <span className="nv-ev-ico num">#{r.id}</span>
                 <span className="nv-ev-t"><b>{r.note || KINDS[r.kind]}</b><small>{KINDS[r.kind]}{r.dueDate ? <> · due <span className="num">{day(r.dueDate)}</span></> : ""}{!r.fraction ? " · not locked yet" : r.settle.settled && r.supply === 0n ? " · all shares claimed" : <> · <span className="num">{fmtShares(r.supply)}</span> {shareUnit(r.supply)}</>}</small></span>
                 <span className="nv-row-status"><SettleBadge r={r} terms={false} /></span>
-                <span className="nv-row-v num">{faceValueOf(r) ? `${fmt(faceValueOf(r), r.settle.decimals)} tPOT` : "—"}</span>
+                <span className="nv-row-v num">{faceValueOf(r) ? `${fmt(faceValueOf(r), r.settle.decimals)} ${TOKEN}` : "—"}</span>
                 <span className="nv-row-act">
                   {r.fraction && !r.settle.settled && <button type="button" className="nv-round" aria-label={`Copy pay link for receipt ${r.id}`} title="Copy pay link for the debtor" onClick={() => void navigator.clipboard?.writeText(`${c.judgeLink}&tab=pay&id=${r.id}`).then(() => toast({ kind: "ok", title: "Pay link copied", detail: "Send it to the debtor. They can acknowledge and pay from it." })).catch(() => toast({ kind: "err", title: "Copy failed", detail: "Your browser blocked the clipboard." }))}><Ico n="link" size={15} /></button>}
                   <button type="button" className="nv-round" aria-label={`Verify receipt ${r.id}`} title="Verify" onClick={() => c.setTab("verify", { id: String(r.id) })}><Ico n="shield" size={15} /></button>
@@ -142,7 +143,7 @@ export function Dashboard({ c }: { c: Ctx }) {
           <div className="nv-prog-box">
             <p>{stepsDone === steps.length ? "Full lifecycle done on-chain." : <>You are <b>{steps.length - stepsDone} step{steps.length - stepsDone === 1 ? "" : "s"}</b> from a full lifecycle</>}</p>
             <div className="nv-segs" role="progressbar" aria-label="Lifecycle steps done" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={stepsDone}>{steps.map((s, k) => <i key={s.t} className={s.done ? "on" : ""} style={{ "--k": k } as React.CSSProperties} />)}</div>
-            {c.account && <div className="nv-prog-meta"><span>Balance <b className="num">{c.native === null ? "—" : `${(Number(c.native) / 1e18).toLocaleString("en-US", { maximumFractionDigits: 3 })} tPOT`}</b></span><span><Term k="claim">Claimable</Term> <b className="num">{fmt(claimTotal, 18)} tPOT</b></span></div>}
+            {c.account && <div className="nv-prog-meta"><span>Balance <b className="num">{c.native === null ? "—" : `${(Number(c.native) / 1e18).toLocaleString("en-US", { maximumFractionDigits: 3 })} ${TOKEN}`}</b></span><span><Term k="claim">Claimable</Term> <b className="num">{fmt(claimTotal, 18)} {TOKEN}</b></span></div>}
           </div>
           {nextStep && <button type="button" className="nv-next" onClick={() => nextStep.go?.[1] === "dashboard" && !c.account ? c.connect() : nextStep.go ? c.setTab(nextStep.go[1], nextStep.go[2] ?? {}) : setAllSteps(true)}><Ico n="arrow" size={14} /> Next: {nextStep.t}</button>}
           {nextStep && !nextStep.go && !nextStep.extra && <p className="nv-hint" role="note">{nextStep.d}</p>}
@@ -159,7 +160,7 @@ export function Dashboard({ c }: { c: Ctx }) {
         <article className="nv-card nv-activity" style={{ "--i": 6 } as React.CSSProperties} aria-labelledby="nv-act">
           <header><span className="nv-ico"><Ico n="clock" /></span><h2 id="nv-act">Recent activity</h2></header>
           {!recent.length ? <p className="db-none">{c.eventsLoading ? "Reading on-chain activity…" : c.eventsOk ? "No activity in the scanned range." : "Event history unavailable."}</p> : <ul>{recent.map((e) => (
-            <li key={`${e.hash}-${e.logIndex}-${e.kind}`}><span className="nv-ev-ico"><Ico n={EV_ICON[e.kind]} size={16} /></span><span className="nv-ev-t"><b>{eventText(e)}</b><small>{e.time ? `${e.timeApprox ? "~" : ""}${new Date(e.time * 1000).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}` : `Block ${e.block}`}</small></span>{e.value !== undefined && ["buy", "settle", "claim"].includes(e.kind) && <span className={`nv-ev-v num ${e.kind === "claim" ? "pos" : ""}`}>{fmt(e.value, 18)} tPOT</span>}</li>
+            <li key={`${e.hash}-${e.logIndex}-${e.kind}`}><span className="nv-ev-ico"><Ico n={EV_ICON[e.kind]} size={16} /></span><span className="nv-ev-t"><b>{eventText(e)}</b><small>{e.time ? `${e.timeApprox ? "~" : ""}${new Date(e.time * 1000).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}` : `Block ${e.block}`}</small></span>{e.value !== undefined && ["buy", "settle", "claim"].includes(e.kind) && <span className={`nv-ev-v num ${e.kind === "claim" ? "pos" : ""}`}>{fmt(e.value, 18)} {TOKEN}</span>}</li>
           ))}</ul>}
           <button type="button" className="nv-link nv-foot" onClick={() => c.setTab(c.account ? "history" : "explore")}>View full activity <Ico n="arrow" size={14} /></button>
         </article>

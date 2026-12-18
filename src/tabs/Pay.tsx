@@ -7,6 +7,7 @@ import { Addr, Empty, Ico, toast } from "../AppUi";
 import type { Ctx } from "./ctx";
 import { day, SettleBadge, Term, txBlock, Why } from "./shared";
 import { issuerRecord, parseAck, recordLabel } from "./insights";
+import { TOKEN } from "../lib/network";
 
 /** The debtor's page: one invoice, the amount due, an optional free acknowledgement signature and the pay button.
     Opened from a link the issuer shares (?tab=pay&id=N); works read-only until the visitor wants to sign or pay. */
@@ -82,8 +83,8 @@ export function Pay({ c }: { c: Ctx }) {
 
         <aside className="pay-panel" aria-label="Payment">
           <span className="pay-label"><Term k="face">Amount due</Term></span>
-          <strong className="pay-amount num">{r.settle.faceValue > 0n ? `${fmt(r.settle.faceValue, r.settle.decimals)} tPOT` : "—"}</strong>
-          <small className="muted">{r.settle.settled ? `Paid ${fmt(r.settle.amount, r.settle.decimals)} tPOT` : "Exact amount. Anyone can pay."}</small>
+          <strong className="pay-amount num">{r.settle.faceValue > 0n ? `${fmt(r.settle.faceValue, r.settle.decimals)} ${TOKEN}` : "—"}</strong>
+          <small className="muted">{r.settle.settled ? `Paid ${fmt(r.settle.amount, r.settle.decimals)} ${TOKEN}` : "Exact amount. Anyone can pay."}</small>
           <button className="btn primary block" disabled={Boolean(payBlock && c.account) || (!c.account && Boolean(r.settle.settled || !r.fraction))} onClick={() => { if (!c.account) { c.connect(); return; } if (c.gated) { c.switchNetwork(); return; } c.openPay(r.id); }}>{r.settle.settled ? "Paid" : !c.account ? "Connect wallet to pay" : "Review and pay"}</button>
           <Why text={c.account ? payBlock : ""} />
           <p className="pay-warn">Payment is final. The app sends exactly the amount due, never more.</p>

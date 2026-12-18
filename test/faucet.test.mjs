@@ -2,9 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { transformSync } from "esbuild";
+import { resolveNetwork } from "../src/lib/netconfig.js";
 
 const src = transformSync(readFileSync(new URL("../api/_faucet-core.ts", import.meta.url), "utf8"), { loader: "ts", format: "esm" }).code;
 const F = await import("data:text/javascript," + encodeURIComponent(src));
+const NET = resolveNetwork({}); // the default network: the testnet
 const E = 10n ** 18n;
 const FAUCET = "0x1111111111111111111111111111111111111111";
 const ALICE = "0x2222222222222222222222222222222222222222";
@@ -19,16 +21,16 @@ function mockChain({ balances = {}, faucet = 100n * E, fee = 10n ** 15n, sendErr
     async send(to, value) { if (sendErr) throw new Error(sendErr); sent.push({ to, value }); return "0x" + "ab".repeat(32); },
   };
 }
-const cfg = (over = {}) => ({ ...F.readConfig({ FAUCET_PRIVATE_KEY: "0x" + "1".repeat(64), FAUCET_AMOUNT: "0.5" }), ...over });
+const cfg = (over = {}) => ({ ...F.readConfig({ FAUCET_PRIVATE_KEY: "0x" + "1".repeat(64), FAUCET_AMOUNT: "0.5" }, NET), ...over });
 
 test("faucet config: amount parsing (18-dp), threshold default, disabled without key", () => {
   assert.equal(F.parseAmount("0.5", "1"), 5n * 10n ** 17n);
   assert.equal(F.parseAmount("", "2"), 2n * E);
   assert.throws(() => F.parseAmount("1e3", "1"));
-  const c = F.readConfig({ FAUCET_PRIVATE_KEY: "0x" + "a".repeat(64), FAUCET_AMOUNT: "0.25" });
+  const c = F.readConfig({ FAUCET_PRIVATE_KEY: "0x" + "a".repeat(64), FAUCET_AMOUNT: "0.25" }, NET);
   assert.equal(c.enabled, true); assert.equal(c.threshold, c.amount); assert.equal(c.perHour, 30);
-  assert.equal(F.readConfig({}).enabled, false);
-  assert.equal(F.readConfig({ FAUCET_PRIVATE_KEY: "nope" }).reason, "FAUCET_PRIVATE_KEY is malformed");
+  assert.equal(F.readConfig({}, NET).enabled, false);
+  assert.equal(F.readConfig({ FAUCET_PRIVATE_KEY: "nope" }, NET).reason, "FAUCET_PRIVATE_KEY is malformed");
   assert.equal(F.fmtWei(15n * 10n ** 17n), "1.5");
 });
 
@@ -37,7 +39,7 @@ test("faucet: validates address and chain; disabled → 503", async () => {
   assert.equal((await F.request(cfg(), ch, st, { body: { address: "0x123" }, ip: "1" })).body.error, "bad_address");
   assert.equal((await F.request(cfg(), ch, st, { body: null, ip: "1" })).body.error, "bad_address");
   assert.equal((await F.request(cfg(), ch, st, { body: { address: ALICE, chainId: 1 }, ip: "1" })).body.error, "wrong_chain");
-  const off = await F.request(F.readConfig({}), null, st, { body: { address: ALICE }, ip: "1" });
+  const off = await F.request(F.readConfig({}, NET), null, st, { body: { address: ALICE }, ip: "1" });
   assert.equal(off.status, 503); assert.equal(off.body.error, "faucet_disabled");
   assert.equal(ch.sent.length, 0);
 });
@@ -45,7 +47,7 @@ test("faucet: validates address and chain; disabled → 503", async () => {
 test("faucet: sends amount, then rate-limits same address and same IP for 24h", async () => {
   let now = 1_000_000_000_000;
   const ch = mockChain(), st = F.memoryStore(() => now);
-  const ok = await F.request(cfg(), ch, st, { body: { address: ALICE, chainId: 420420777 }, ip: "9.9.9.9", now });
+  const ok = await F.request(cfg(), ch, st, { body: { address: ALICE, chainId: NET.id }, ip: "9.9.9.9", now });
   assert.equal(ok.status, 200); assert.match(ok.body.hash, /^0x[0-9a-f]{64}$/);
   assert.deepEqual(ch.sent, [{ to: ALICE, value: 5n * 10n ** 17n }]);
   const again = await F.request(cfg(), ch, st, { body: { address: ALICE }, ip: "8.8.8.8", now });
@@ -78,7 +80,7 @@ test("faucet: failed send releases limits; RPC down → 502; GET status", async 
   assert.equal((await F.request(cfg(), mockChain({ rpcDown: true }), F.memoryStore(), { body: { address: BOB }, ip: "3" })).body.error, "rpc_unavailable");
   const s = await F.status(cfg(), mockChain({ balances: { [ALICE.toLowerCase()]: 10n ** 17n } }), ALICE);
   assert.equal(s.body.enabled, true); assert.equal(s.body.address, FAUCET); assert.equal(s.body.balance, "100"); assert.equal(s.body.recipient.eligible, true);
-  assert.equal((await F.status(F.readConfig({}), null)).body.enabled, false);
+  assert.equal((await F.status(F.readConfig({}, NET), null)).body.enabled, false);
 });
 
 test("faucet: KV store speaks Upstash REST (SET NX EX / INCR+EXPIRE / DEL)", async () => {

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Ico } from "../AppUi";
 import { FaucetButton } from "../Faucet";
 import type { Ctx, Tab } from "./ctx";
+import { TOKEN } from "../lib/network";
 
 const KEY = "potkit.tour.hidden";
 const same = (a?: string, b?: string) => Boolean(a && b && a.toLowerCase() === b.toLowerCase());
@@ -22,10 +23,10 @@ export function lifecycleSteps(c: Ctx): Step[] {
   const firstLocked = c.rows.find((r) => same(r.depositor, me) && r.fraction && !r.settle.settled);
   return [
     { t: "Connect a wallet", d: "Any EVM browser wallet. Explore and Verify work without one.", done: Boolean(me), go: me ? undefined : ["Connect", "dashboard"] },
-    { t: "Get testnet gas", d: "tPOT pays for gas and purchases and has no real value. The PotKit faucet is closed; the Portaldot team hands out test tokens (Discord).", done: (c.native ?? 0n) > 0n, extra: me && !((c.native ?? 0n) > 0n) ? <FaucetButton account={me} compact onFunded={() => void c.refresh()} /> : undefined },
+    { t: "Get testnet gas", d: `${TOKEN} pays for gas and purchases and has no real value. The PotKit faucet is closed; the Portaldot team hands out test tokens (Discord).`, done: (c.native ?? 0n) > 0n, extra: me && !((c.native ?? 0n) > 0n) ? <FaucetButton account={me} compact onFunded={() => void c.refresh()} /> : undefined },
     { t: "Mint a receipt", d: cannotMint ? "This wallet cannot mint on this deployment: only the issuer or an approved minter can. Ask the issuer to approve your address, or run the local demo (README)." : "Describe an invoice and mint it as an ERC-721 receipt.", done: minted, go: cannotMint ? undefined : ["Issue", "issue"] },
     { t: "Lock it into shares", d: cannotMint ? "Needs a receipt you own; receipts are minted by the issuer or an approved minter." : "Set face value, due date and share count in one transaction.", done: locked, go: cannotMint ? undefined : ["Add terms", "issue"] },
-    { t: "List shares for sale", d: "Offer some shares at a discount to raise tPOT now.", done: listed, go: ["Sell", "trade", firstLocked ? { sell: String(firstLocked.id) } : {}] },
+    { t: "List shares for sale", d: `Offer some shares at a discount to raise ${TOKEN} now.`, done: listed, go: ["Sell", "trade", firstLocked ? { sell: String(firstLocked.id) } : {}] },
     { t: "Buy shares", d: "Use a second wallet to buy from a listing (you cannot buy your own).", done: bought, go: ["Trade", "trade"] },
     { t: "Settle the invoice", d: "Pay the face value through the debtor's pay page.", done: settledMine, go: ["Open pay page", "pay", firstLocked ? { id: String(firstLocked.id) } : {}] },
     { t: "Claim the payout", d: "Each holder withdraws their pro-rata part of the payment.", done: claimed, go: ["Portfolio", "portfolio"] },

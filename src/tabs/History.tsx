@@ -6,6 +6,7 @@ import { type Ctx } from "./ctx";
 import { EV_ICON } from "./Explore";
 import { blockUrl, download, fmtDate, fmtDay } from "./shared";
 import { toCsv } from "./insights";
+import { TOKEN } from "../lib/network";
 
 type Item = { key: string; t: number; block?: bigint; approx?: boolean; icon: string; tone: string; title: string; detail: string; money?: string; hash?: string; src: "chain" | "local" };
 const LOCAL_ICON: Record<string, string> = { Faucet: "faucet", "Contracts deployed": "deploy", "Contract deployed": "deploy", "PotKit deployed": "deploy", "Shares sent": "send" };
@@ -28,17 +29,17 @@ export function History({ c }: { c: Ctx }) {
       const terms = c.events.find((candidate) => candidate.kind === "terms" && candidate.id === e.id && candidate.hash === e.hash);
       if (terms) handled.add(txKey);
       const due = terms?.dueDate ? ` due ${fmtDate(new Date(terms.dueDate * 1000))}` : "";
-      chainItems.push({ key: `${e.hash}-${e.logIndex}-lock`, t: e.time * 1000, block: e.block, approx: e.timeApprox, icon: EV_ICON.lock, tone: "lock", title: "Locked", detail: `${e.amount?.toString() ?? "—"} shares${terms?.value ? ` · ${fmt(terms.value, 18)} tPOT${due}` : ""}`, hash: e.hash, src: "chain" });
+      chainItems.push({ key: `${e.hash}-${e.logIndex}-lock`, t: e.time * 1000, block: e.block, approx: e.timeApprox, icon: EV_ICON.lock, tone: "lock", title: "Locked", detail: `${e.amount?.toString() ?? "—"} shares${terms?.value ? ` · ${fmt(terms.value, 18)} ${TOKEN}${due}` : ""}`, hash: e.hash, src: "chain" });
       continue;
     }
     if (e.kind === "terms" && handled.has(`${e.hash}-${e.id}`)) continue;
     const isOwnSettle = e.kind === "settle" && !e.actors.some((a) => a.toLowerCase() === me.toLowerCase()) && ownsInvoice;
     const money = ["claim", "buy", "settle"].includes(e.kind) ? e.value : undefined;
-    const amount = money === undefined ? undefined : `${e.kind === "buy" && e.actors[0]?.toLowerCase() === me.toLowerCase() ? "−" : e.kind === "claim" || e.kind === "buy" ? "+" : ""}${fmt(money, 18)} tPOT`;
+    const amount = money === undefined ? undefined : `${e.kind === "buy" && e.actors[0]?.toLowerCase() === me.toLowerCase() ? "−" : e.kind === "claim" || e.kind === "buy" ? "+" : ""}${fmt(money, 18)} ${TOKEN}`;
     chainItems.push({
       key: `${e.hash}-${e.logIndex}-${e.kind}`, t: e.time * 1000, block: e.block, approx: e.timeApprox, icon: EV_ICON[e.kind], tone: e.kind,
       title: isOwnSettle ? `Your invoice #${e.id} was settled` : e.kind === "buy" && e.actors[0] !== me ? "Your shares were bought" : LABEL[e.kind],
-      detail: isOwnSettle ? `${fmt(e.value ?? 0n, 18)} tPOT paid` : eventText(e),
+      detail: isOwnSettle ? `${fmt(e.value ?? 0n, 18)} ${TOKEN} paid` : eventText(e),
       ...(amount !== undefined ? { money: amount } : {}),
       hash: e.hash, src: "chain",
     });

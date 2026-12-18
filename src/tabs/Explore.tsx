@@ -9,6 +9,7 @@ import { N } from "./shared";
 import { readReceiptHistory, settlementPayer } from "./receipt-history";
 export const SkelRows = ({ n = 6, cols = 6 }: { n?: number; cols?: number }) => <div className="skel-rows" aria-busy="true" aria-label="Loading">{Array.from({ length: n }, (_, i) => <div key={i} className="skel-row">{Array.from({ length: cols }, (_, j) => <span key={j} className={`skel ${j === 0 ? "w100" : "w60"}`} />)}</div>)}</div>;
 import { SettleBadge, useWatch, WatchBtn } from "./shared";
+import { TOKEN } from "../lib/network";
 
 type Col = "id" | "status" | "face" | "due" | "supply";
 const STATUS_ORDER: Record<string, number> = { Overdue: 0, "Due soon": 1, Pending: 2, Trading: 3, Settled: 4, Redeemed: 5, Free: 6 };
@@ -59,10 +60,10 @@ export function Explore({ c }: { c: Ctx }) {
       {!c.eventsOk && !c.eventsLoading && <p className="banner ex-scan-warning" role="status">Event scan incomplete. Trade totals and redeemed statuses may omit transactions outside the readable range.</p>}
       <section className="ex-stats" aria-label="Loaded network overview">
         <div className="kpi"><span>Receipts on contract</span><b className="num"><N l={c.loading}><CountUp v={c.total} /></N></b><small><N l={c.loading}>{R.filter((r) => r.fraction).length} locked among loaded receipts</N></small></div>
-        <div className="kpi"><span>Outstanding</span><b className="num"><N l={c.loading}><CountUp v={fmt(outstanding, 18)} /></N></b><small>tPOT owed by debtors</small></div>
-        <div className="kpi"><span>Settled</span><b className="num"><N l={c.loading}><CountUp v={fmt(settledVol, 18)} /></N></b><small>tPOT on receipts paid now, earlier cycles not counted</small></div>
-        <div className="kpi"><span>Open listings</span><b className="num"><N l={c.loading}><CountUp v={open.length} /></N></b><small><N l={c.loading}>{fmt(listedVal, 18)} tPOT asked</N></small></div>
-        <div className="kpi"><span>Traded</span><b className="num">{c.eventsLoading ? "Reading…" : !c.eventsOk ? "—" : <CountUp v={fmt(traded, 18)} />}</b><small>{c.eventsOk ? "tPOT in scanned buys" : "Incomplete event scan"}</small></div>
+        <div className="kpi"><span>Outstanding</span><b className="num"><N l={c.loading}><CountUp v={fmt(outstanding, 18)} /></N></b><small>{TOKEN} owed by debtors</small></div>
+        <div className="kpi"><span>Settled</span><b className="num"><N l={c.loading}><CountUp v={fmt(settledVol, 18)} /></N></b><small>{TOKEN} on receipts paid now, earlier cycles not counted</small></div>
+        <div className="kpi"><span>Open listings</span><b className="num"><N l={c.loading}><CountUp v={open.length} /></N></b><small><N l={c.loading}>{fmt(listedVal, 18)} {TOKEN} asked</N></small></div>
+        <div className="kpi"><span>Traded</span><b className="num">{c.eventsLoading ? "Reading…" : !c.eventsOk ? "—" : <CountUp v={fmt(traded, 18)} />}</b><small>{c.eventsOk ? `${TOKEN} in scanned buys` : "Incomplete event scan"}</small></div>
         <div className={`kpi ${R.some((r) => r.status === "Overdue") ? "neg" : ""}`}><span>Overdue</span><b className="num"><N l={c.loading}><CountUp v={R.filter((r) => r.status === "Overdue").length} /></N></b><small>past due, unpaid</small></div>
       </section>
 
@@ -96,7 +97,7 @@ export function Explore({ c }: { c: Ctx }) {
                       </dl>
                       <p className="inv-issuer">Issuer {short(r.depositor || r.owner)} · not verified by PotKit</p>
                       <footer>
-                        <div className="inv-price">{redeemed && receiptHistory.get(r.id)?.settled ? <><small>Paid</small><b>{fmt(receiptHistory.get(r.id)?.settle?.value ?? r.settle.amount, r.settle.decimals)} {r.settle.symbol}</b></> : p === undefined ? <><small>Market</small><b>{redeemed ? "Redeemed" : "Not listed"}</b></> : <><small>Ask per share</small><b>{fmt(p, 18)} tPOT</b></>}</div>
+                        <div className="inv-price">{redeemed && receiptHistory.get(r.id)?.settled ? <><small>Paid</small><b>{fmt(receiptHistory.get(r.id)?.settle?.value ?? r.settle.amount, r.settle.decimals)} {r.settle.symbol}</b></> : p === undefined ? <><small>Market</small><b>{redeemed ? "Redeemed" : "Not listed"}</b></> : <><small>Ask per share</small><b>{fmt(p, 18)} {TOKEN}</b></>}</div>
                         <div className="inv-acts"><button className="btn sm" onClick={() => c.setTab("verify", { id: String(r.id) })}><Ico n="shield" /> Verify</button>{!redeemed && r.fraction && !r.settle.settled && <button className="btn sm" onClick={() => p !== undefined ? c.setTab("trade") : c.openPay(r.id)}>{p !== undefined ? "View market" : "Pay invoice"}</button>}</div>
                       </footer>
                     </div>

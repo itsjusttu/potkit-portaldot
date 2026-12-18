@@ -1,10 +1,12 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { fmt, KINDS, type Row } from "../lib/chain";
+import { NETWORK, TOKEN } from "../lib/network";
+import { blockLink } from "../lib/netconfig.js";
 
 /** Node console page of a block. The console is Substrate-based and cannot resolve an EVM transaction hash, so every
     "open in explorer" link points at the block that contains the transaction (the block number is the same on both sides). */
-export const blockUrl = (block: bigint | number) => `https://node-console.portaldot.dev/?rpc=wss%3A%2F%2Ftest-node-v3.portaldot.dev#/explorer/query/${block}`;
+export const blockUrl = (block: bigint | number) => blockLink(NETWORK, block);
 
 /** Why a wallet action cannot run right now ("" when it can). Shown as text next to the disabled button. */
 export function txBlock(c: { account: string; gated: boolean; busy: string }) {
@@ -38,9 +40,9 @@ export const Why =({ text }: { text: string }) => (text ? <small className="why"
 /** Plain-language definitions shown next to the terms a new user meets first. */
 export const GLOSSARY = {
   receipt: ["Receipt", "An ERC-721 token that records one issuer-provided claim: kind, note and terms. PotKit does not verify the invoice behind it."],
-  face: ["Face value", "The amount the debtor is expected to pay, in tPOT. Settling requires paying at least this amount."],
+  face: ["Face value", `The amount the debtor is expected to pay, in ${TOKEN}. Settling requires paying at least this amount.`],
   share: ["Share", "One of a fixed number of ERC-20 tokens created when a receipt is locked. Every share gets an equal part of the settlement."],
-  settle: ["Settle", "Paying the receipt in tPOT. Anyone can settle; the payment goes into a pool for share holders and cannot be undone."],
+  settle: ["Settle", `Paying the receipt in ${TOKEN}. Anyone can settle; the payment goes into a pool for share holders and cannot be undone.`],
   claim: ["Claim", "Withdrawing your pro-rata part of a settled receipt's pool to your wallet."],
   apr: ["Est. APR", "An annualised estimate from price, face value and due date, assuming full payment on time. It is not a promised return."],
   discount: ["Discount", "How far the share price is below face value per share. A bigger discount is a lower price, not a safer claim."],
@@ -112,7 +114,7 @@ export function ReceiptArt({ id, kind, note, face, due, supply, stage }: { id?: 
       <text x="24" y="78" className="ra-t">{lines[0] || "Untitled invoice"}</text>
       {lines[1] && <text x="24" y="100" className="ra-t">{lines[1]}</text>}
       <line x1="24" x2="316" y1="124" y2="124" stroke="rgba(255,255,255,.12)" />
-      <text x="24" y="146" className="ra-l">FACE VALUE</text><text x="24" y="168" className="ra-v">{face ? `${face} tPOT` : "—"}</text>
+      <text x="24" y="146" className="ra-l">FACE VALUE</text><text x="24" y="168" className="ra-v">{face ? `${face} ${TOKEN}` : "—"}</text>
       <text x="132" y="146" className="ra-l">DUE</text><text x="132" y="168" className="ra-v">{due || "—"}</text>
       <text x="232" y="146" className="ra-l">SHARES</text><text x="232" y="168" className="ra-v">{supply || "—"}</text>
       <text x="24" y="186" className="ra-s" textLength={stage.length > 30 ? 292 : undefined} lengthAdjust="spacingAndGlyphs">● {stage}</text>
