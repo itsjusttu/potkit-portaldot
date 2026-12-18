@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>PotKit v2 testnet helper</title>
+  <title>PotKit D testnet helper</title>
   <style>
     :root { --canvas: #F6F2EA; --surface: #fff; --ink: #14181F; --muted: #5B6370; --line: #E3DDD0; --navy: #16233B; --navy-h: #22365A; --link: #8A5A22; --ok: #2F6B4F; --bad: #A8412F; --open: #4A5A78; }
     * { box-sizing: border-box; }
@@ -38,99 +38,33 @@
 </head>
 <body>
 <main>
-  <h1>PotKit v2 testnet helper</h1>
-  <p class="muted">Local test tool for the v2 run on Portaldot V3 testnet. It covers what the app has no button for: TinyReceiver, a settle with the wrong amount, redeem from another wallet, withdraw as a contract. Every transaction is signed in your wallet. <b>Simulate</b> is a free <code>eth_call</code>; <b>Send anyway</b> records a transaction that is expected to fail (gas limit 5·10¹³, at most about 0.5 tPOT, only the used gas is charged).</p>
+  <h1>PotKit D testnet helper</h1>
+  <p class="muted">Local test tool: deploys the minimal contract on the Portaldot V3 <b>testnet</b> and runs one full invoice cycle. Every transaction is signed in your wallet; no key is read or stored. Cost = how much less the signer holds afterwards, not counting the tPOT that changed hands (price, face value, payout): gas plus storage deposit, minus any deposit returned.</p>
 
   <section>
     <h2>Wallet</h2>
     <div id="wallets" class="row"></div>
     <p id="who" class="muted">Not connected.</p>
+    <p class="muted">A: <code>0xd1affc3b88e23bcbff209b36267744f8e2035bfb</code> (issuer) · B: <code>0x4De2308D558E01B0Aa1b5371A4d0b26D2e2988d1</code> (buyer and debtor). B needs about 3 tPOT, A about 27.</p>
   </section>
 
   <section>
-    <h2>Addresses</h2>
-    <div class="row">
-      <div><label for="kit">PotKit v2</label><input id="kit" /></div>
-      <div><label for="rcv">TinyReceiver (filled after deploy)</label><input id="rcv" /></div>
-    </div>
-    <div class="row">
-      <div><label for="addrB">Wallet B</label><input id="addrB" /></div>
-      <div><label for="addrC">Address C (unfunded)</label><input id="addrC" /></div>
-      <div class="narrow"><label for="rid">Receipt id</label><input id="rid" value="1" /></div>
-    </div>
+    <h2>One invoice cycle</h2>
+    <p id="kit" class="muted"></p>
+    <div id="steps"></div>
   </section>
 
   <section>
-    <h2>State <button id="refresh">Refresh</button></h2>
-    <p class="muted">Read from the chain with the app's own read functions (Lens). Shares in whole units, tPOT exact to the wei on hover.</p>
-    <div id="state" class="muted">Press Refresh.</div>
+    <h2>Checks</h2>
+    <p class="muted">Free <code>eth_call</code>s, nothing is signed. Run "Refused cases" twice: once after step 3 (unpaid, listed) and once after step 5 (settled).</p>
+    <button id="refused">Refused cases</button> <button id="slots">Read contract state</button>
   </section>
 
   <section>
-    <h2>0 · Deploy PotKit v2.1, testnet build (10-minute grace period)</h2>
-    <p class="muted">The app's Deploy button deploys the mainnet build (30-day grace period). This deploys the testnet build from <code>npm run compile</code>, which differs from it only in the 4 bytes of the grace constant, so both sides of the grace period can be tested within minutes. Estimated about 19 tPOT since the 9 Dec 2026 deposit cut: this 10-minute build has been on the chain since 27 Nov, and code the chain already stores is charged only the contract's own deposit. It was about 365 tPOT at the old deposit level, when the code was new. After it confirms, the PotKit field is filled and the log has a link that opens the app on this kit.</p>
-    <button id="deployKit" class="primary">Deploy PotKit v2.1 (10 min)</button>
-    <p class="muted" style="margin-top:14px"><b>Deposit measurement (9 Dec).</b> The same page can deploy the <b>mainnet build (30-day grace period)</b>, the bytes the app's Deploy button sends, to measure the deploy deposit after Portaldot's deposit cut. Its code hash (<code>keccak256</code> of the 4,381-byte runtime) was absent from <code>Revive.CodeInfoOf</code> on the testnet at block 817,932, so the full code deposit is charged. Test deployment only: nothing in the app or its configuration changes.</p>
-    <button id="deployKit30">Deploy PotKit v2.1 (30 days, mainnet build)</button>
-    <p class="muted" style="margin-top:14px">Then the same first mint as the 27 Nov run, on the measurement kit <code>0x445bdee6…bb37</code> only: <code>mint(connected wallet, kind 2, "v21 test")</code>, so it writes the same storage slots as the old mint (7.683 tPOT deposit then). Test only.</p>
-    <button id="mintMeasure">Mint receipt #1 on the measurement kit (note "v21 test")</button>
-  </section>
-
-  <section>
-    <h2>1 · Deploy TinyReceiver</h2>
-    <p class="muted">73-byte Yul contract (<code>scripts/testnet/TinyReceiver.yul</code>). It refuses every plain tPOT transfer, so a PotKit payout to it fails and is credited; only its deployer can make it call PotKit (used for <code>withdraw</code>). Estimated about 22 tPOT at the old deposit level (21.41 was charged on 26 Nov); since the 9 Dec cut about a fifth of the deposit part, not measured.</p>
-    <button id="deploy" class="primary">Deploy TinyReceiver</button>
-  </section>
-
-  <section>
-    <h2>2 · Settle with a wrong amount</h2>
-    <p class="muted">The app's pay drawer always sends exactly the face value, so this sends face − 1 wei or face + 1 wei. Expected: <code>underpaid</code> / <code>overpaid</code>.</p>
-    <div class="row">
-      <div><label for="mode">Amount</label><select id="mode"><option value="under">underpaid: face − 1 wei</option><option value="over">overpaid: face + 1 wei</option></select></div>
-      <div><button id="settleSim">Simulate</button> <button id="settleSend">Send anyway</button></div>
-    </div>
-  </section>
-
-  <section>
-    <h2>3 · Redeem as the connected wallet</h2>
-    <p class="muted">Connect wallet B for this. Expected for anyone but the depositor: <code>not depositor</code>. For the depositor after settlement while shares are still unclaimed: <code>claim first</code>.</p>
-    <button id="redeemSim">Simulate</button> <button id="redeemSend">Send anyway</button>
-  </section>
-
-  <section>
-    <h2>4 · TinyReceiver: withdraw its credit</h2>
-    <p class="muted">Calls <code>PotKit.withdraw(to)</code> as the TinyReceiver (only its deployer can trigger this). Expected after a credited payout: the credit goes to <i>to</i> and the receiver's credit is 0.</p>
-    <div class="row">
-      <div><label for="wto">To</label><input id="wto" placeholder="defaults to the connected wallet" /></div>
-      <div><button id="rwSim">Simulate</button> <button id="rwSend" class="primary">Withdraw</button></div>
-    </div>
-  </section>
-
-  <section>
-    <h2>5 · Withdraw the connected wallet's own credit</h2>
-    <p class="muted">For address C if its payout was credited (C then needs a little tPOT for gas first).</p>
-    <div class="row">
-      <div><label for="oto">To</label><input id="oto" placeholder="defaults to the connected wallet" /></div>
-      <div><button id="owSim">Simulate</button> <button id="owSend">Withdraw</button></div>
-    </div>
-  </section>
-
-  <section>
-    <h2>6 · Close a listing as the connected wallet</h2>
-    <p class="muted">After settlement the escrowed shares are paid out to the <i>seller</i>, not the caller. Before settlement only the seller can cancel (<code>not seller</code>). On v2.1, after settlement: the seller any time; the depositor only after the grace period (<code>grace</code> before); anyone else <code>not depositor</code>. <b>Simulate as C</b> runs the call from address C, a stranger that never signs (free <code>eth_call</code>).</p>
-    <div class="row">
-      <div class="narrow"><label for="lid">Listing id</label><input id="lid" value="0" /></div>
-      <div><button id="closeSim">Simulate</button> <button id="closeSimC">Simulate as C</button> <button id="closeSend" class="primary">Close listing</button></div>
-    </div>
-  </section>
-
-  <section>
-    <h2>7 · claimFor(receipt, holder) as the connected wallet</h2>
-    <p class="muted">Pays <i>holder</i> out; the payout always goes to the holder. On v2.1: the holder themselves any time after settlement; for someone else only the depositor, after the grace period (<code>grace</code> before), anyone else <code>not depositor</code>. The app's Pay out button is disabled during the grace period, so use this to record the revert. <b>Send anyway</b> is for the expected-to-fail case only (gas limit 5·10¹³); pay holders out after the grace period with the app's button.</p>
-    <div class="row">
-      <div><label for="cfHolder">Holder</label><input id="cfHolder" placeholder="0x holder (e.g. the TinyReceiver address)" /></div>
-      <div><button id="cfSim">Simulate</button> <button id="cfSimC">Simulate as C</button> <button id="cfSend">Send anyway</button></div>
-    </div>
+    <h2>Results</h2>
+    <p class="muted">Copy this and send it back.</p>
+    <textarea id="report" rows="8" readonly style="width:100%;font:12px 'IBM Plex Mono',ui-monospace,monospace"></textarea>
+    <p><button id="copy" class="primary">Copy results</button> <button id="reset">Start a new run</button></p>
   </section>
 
   <section>

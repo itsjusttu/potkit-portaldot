@@ -1,4 +1,4 @@
-// Dev server for the v2 testnet helper page: `npx vite --config scripts/testnet/vite.config.mjs` → http://localhost:5180
+// Dev server for the testnet helper page: `npx vite --config scripts/testnet/vite.config.mjs` → http://localhost:5180
 // Own root and envDir, so no .env file (no VITE_KIT, no Privy) is read; the network defaults are the V3 testnet.
 // It is never built or deployed; the app's vite.config.ts is not involved.
 import { defineConfig } from "vite";
