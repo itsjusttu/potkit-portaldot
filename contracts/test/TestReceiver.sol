@@ -1,41 +1,41 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.28;
 
-/// test-only: ERC-721 receiver that accepts (or rejects) safe transfers and records the call
+/// test-only: a contract that acts as a PotKit user. It can refuse plain POT, and it can call back into another
+/// contract from inside its receive function (re-entrancy).
 contract TestReceiver {
-    bool public accept = true;
-    address public lastOperator;
-    address public lastFrom;
-    uint256 public lastId;
-    bytes public lastData;
+    /// when set, plain POT transfers to this contract revert (a holder or seller that cannot receive payouts)
+    bool public refuse;
+    address public hookTarget;
+    bytes public hookData;
+    bool public hookRan;
+    bool public hookOk;
 
-    function setAccept(bool a) external {
-        accept = a;
+    function setRefuse(bool r) external {
+        refuse = r;
     }
 
-    function onERC721Received(address operator, address from, uint256 id, bytes calldata data) external returns (bytes4) {
-        lastOperator = operator;
-        lastFrom = from;
-        lastId = id;
-        lastData = data;
-        return accept ? this.onERC721Received.selector : bytes4(0xdeadbeef);
+    /// on the next POT received, call `target` with `data` once (the result is recorded, a failure does not revert)
+    function setHook(address target, bytes calldata data) external {
+        hookTarget = target;
+        hookData = data;
+        hookRan = false;
+        hookOk = false;
     }
 
-    /// lets the contract act as a PotKit user (e.g. to test that native payouts to contracts work)
     function exec(address target, bytes calldata data) external payable returns (bytes memory) {
         (bool ok, bytes memory ret) = target.call{value: msg.value}(data);
         if (!ok) assembly { revert(add(ret, 32), mload(ret)) }
         return ret;
     }
 
-    /// when set, plain tPOT transfers to this contract revert (a holder or seller that cannot receive payouts)
-    bool public refuse;
-
-    function setRefuse(bool r) external {
-        refuse = r;
-    }
-
     receive() external payable {
         require(!refuse, "refused");
+        address t = hookTarget;
+        if (t != address(0)) {
+            hookTarget = address(0);
+            hookRan = true;
+            (hookOk,) = t.call(hookData);
+        }
     }
 }
