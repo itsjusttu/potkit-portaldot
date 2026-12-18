@@ -4,8 +4,13 @@ import { readFileSync } from "node:fs";
 import { transformSync } from "esbuild";
 
 const code = transformSync(readFileSync(new URL("../src/lib/shares.ts", import.meta.url), "utf8"), { loader: "ts", format: "esm" }).code;
-const { fmtShares, eventText, shareUnit, approxShares } = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
+const shares = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 const E18 = 10n ** 18n;
+const { eventText } = shares;
+// the formatter also handles amounts with decimals; PotKit's own shares are whole numbers (the default, checked at the end)
+const fmtShares = (raw, d = 18) => shares.fmtShares(raw, d);
+const shareUnit = (raw) => shares.shareUnit(raw, 18);
+const approxShares = (raw) => shares.approxShares(raw, 18);
 
 test("share format: the long values seen on the live app are shortened to 2 decimals", () => {
   assert.equal(fmtShares(11_111_111_111_111_111_111n), "11.11");
@@ -41,9 +46,9 @@ test("share format: rounds half up, carries into the whole part, handles negativ
   assert.equal(fmtShares(1_500_000n, 6), "1.5");
 });
 
-test("event text: listings and buys are rounded for display, other events keep their text", () => {
-  assert.equal(eventText({ kind: "buy", id: 4, amount: 11_111_111_111_111_111_111n, text: "x" }), "11.11 shares of #4 bought");
-  assert.equal(eventText({ kind: "list", id: 4, amount: 487_888_888_888_888_888_889n, text: "x" }), "487.89 shares of #4 listed");
+test("event text: listings and buys are rebuilt with whole shares, other events keep their text", () => {
+  assert.equal(eventText({ kind: "buy", id: 4, amount: 1_500n, text: "x" }), "1,500 shares of #4 bought");
+  assert.equal(eventText({ kind: "list", id: 4, amount: 1n, text: "x" }), "1 share of #4 listed");
   assert.equal(eventText({ kind: "list", id: 4, text: "kept" }), "kept");
   assert.equal(eventText({ kind: "settle", id: 4, amount: 1n, text: "#4 settled" }), "#4 settled");
 });
@@ -55,11 +60,17 @@ test("share unit follows the displayed number: singular when the amount is shown
     assert.equal(shareUnit(raw), "share");
   }
   assert.equal(shareUnit(E18 + 6n * 10n ** 15n), "shares"); // 1.006 is displayed as 1.01
-  assert.equal(eventText({ kind: "buy", id: 4, amount: E18 + 4n * 10n ** 15n, text: "x" }), "1 share of #4 bought");
   assert.equal(shareUnit(0n), "shares");
   assert.equal(shareUnit(5n * 10n ** 17n), "shares");
   assert.equal(shareUnit(2n * E18), "shares");
-  assert.equal(eventText({ kind: "buy", id: 4, amount: E18, text: "x" }), "1 share of #4 bought");
+});
+
+test("PotKit shares are whole numbers: that is the default", () => {
+  assert.equal(shares.fmtShares(1n), "1");
+  assert.equal(shares.fmtShares(1_000_000_000_000n), "1,000,000,000,000");
+  assert.equal(shares.approxShares(100n), "100");
+  assert.equal(shares.shareUnit(1n), "share");
+  assert.equal(shares.shareUnit(2n), "shares");
 });
 
 test("approximate marker: a rounded share amount reads ≈, an exact one does not (Portfolio, 49.9999 of 100)", () => {

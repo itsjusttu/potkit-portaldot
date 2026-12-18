@@ -12,7 +12,7 @@ test("no variables: the testnet, with the values the app has always used", () =>
   assert.equal(DEFAULT_NETWORK, "testnet");
   assert.deepEqual([n.key, n.id, n.name, n.symbol, n.token], ["testnet", 420420777, "Portaldot V3 Testnet", "tPOTv3", "tPOT"]);
   assert.deepEqual(n.rpcUrls, ["https://test-evm-rpc-v3.portaldot.dev"]);
-  assert.equal(n.kit, "0x3c26351ad8b9dc7bb4f837c5b921879c35e20fb7");
+  assert.deepEqual([n.kit, n.kitBlock], ["0xE0b17AcE5FF16565C30e08d41667c528478F322A", 952358]); // deployed 18 Dec 2026
   // blank variables (an empty line in .env) count as unset
   assert.equal(resolveNetwork({ VITE_NETWORK: " ", VITE_CHAIN_ID: "", VITE_RPC_URL: "  " }).id, 420420777);
 });
@@ -46,15 +46,18 @@ test("single-value overrides apply on top of the chosen entry; bad values are re
   assert.throws(() => resolveNetwork({ VITE_NETWORK: "stagenet" }), /VITE_NETWORK/);
 });
 
-test("cost figures: both networks run the cut deposit rates; mainnet's are estimates from the testnet measurement", () => {
+test("cost figures: both networks run the cut deposit rates; testnet measured, mainnet deploy labelled an estimate", () => {
   const t = NETWORKS.testnet.costs, m = NETWORKS.mainnet.costs;
   assert.deepEqual([t.perByte, t.perItem, m.perByte, m.perItem], [0.012, 0.03, 0.012, 0.03]); // mainnet runtime constants read 18 Dec 2026
-  assert.equal(t.deploy, 72.19); // measured 9 Dec 2026 (DEVLOG)
-  assert.equal(t.mint, 1.57);
-  assert.equal(m.deploy, t.deploy); // estimate, not measured on mainnet
-  assert.equal(m.mint, t.mint);
-  assert.match(m.basis, /estimate/i);
-  assert.match(m.caption, /estimate/i);
+  assert.equal(t.deploy, 19.84); // measured, block 952358
+  assert.equal(m.deploy, 20.15); // mainnet eth_estimateGas, 18 Dec 2026
+  assert.equal(m.invoice, t.invoice);
+  // the size shown on the site is the size of the contract in the repository
+  const art = JSON.parse(readFileSync(path.join(root, "src/generated/artifacts.json"), "utf8"));
+  assert.equal(t.bytes, (art.PotKitRuntime.length - 2) / 2);
+  assert.equal(m.bytes, t.bytes);
+  for (const s of [t.basis, t.caption]) assert.match(s, /measured/i);
+  for (const s of [m.basis, m.caption]) assert.match(s, /estimate/i);
   for (const c of [t, m]) assert.ok(c.level && c.basis && c.caption);
 });
 
@@ -64,13 +67,13 @@ test("explorer links keep the exact form the app has always used", () => {
 });
 
 // Guard: the chain id and the token symbol come from the network table only. A literal in the app, the functions or the
-// admin script would silently ignore VITE_NETWORK.
+// functions would silently ignore VITE_NETWORK.
 const walk = (dir) => readdirSync(dir).flatMap((f) => { const p = path.join(dir, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
-const sources = [...walk(path.join(root, "src")), ...walk(path.join(root, "api")), path.join(root, "scripts/set-minter.mjs")]
+const sources = [...walk(path.join(root, "src")), ...walk(path.join(root, "api"))]
   .filter((f) => /\.(tsx?|mjs|js)$/.test(f) && !f.endsWith(path.join("lib", "netconfig.js")) && !f.endsWith(".d.ts"));
 const code = (f) => readFileSync(f, "utf8").split(/\r?\n/).map((l) => l.replace(/^\s*(\/\/|\/\*|\*).*$/, "").replace(/\s\/\/ .*$/, "")); // drop comment lines and trailing comments
 
-test("guard: no hard-coded chain id in the app, the functions or the admin script", () => {
+test("guard: no hard-coded chain id in the app or the functions", () => {
   const hits = sources.flatMap((f) => code(f).flatMap((l, i) => (/\b420420777\b/.test(l) ? [`${path.relative(root, f)}:${i + 1}`] : [])));
   assert.deepEqual(hits, []);
 });

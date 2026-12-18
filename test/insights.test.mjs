@@ -47,11 +47,11 @@ test("ics: one all-day event per due date with escaped text", () => {
 });
 
 const { dueBuckets, settlementSplit } = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
-const lr = (id, dueDate, settled = false, fraction = "0xf") => ({ id, depositor: A, dueDate, status: "", fraction, settle: { settled } });
+const lr = (id, dueDate, settled = false, redeemed = false) => ({ id, depositor: A, dueDate, status: "", redeemed, settle: { settled } });
 
-test("due buckets: only locked, unpaid receipts; overdue, 7 days, 30 days, later, undated", () => {
+test("due buckets: only live, unpaid invoices; overdue, 7 days, 30 days, later, undated", () => {
   const now = 1_000_000, d = 86400;
-  const rows = [lr(1, now - 1), lr(2, now + 3 * d), lr(3, now + 20 * d), lr(4, now + 90 * d), lr(5, 0), lr(6, now + d, true), lr(7, now + d, false, "")];
+  const rows = [lr(1, now - 1), lr(2, now + 3 * d), lr(3, now + 20 * d), lr(4, now + 90 * d), lr(5, 0), lr(6, now + d, true), lr(7, now + d, false, true)];
   assert.deepEqual(dueBuckets(rows, now), { overdue: 1, week: 1, month: 1, later: 1, undated: 1 });
 });
 
@@ -98,7 +98,7 @@ test("issuer record: a receipt paid in an earlier cycle but unpaid and overdue n
   const r = issuerRecord(A, rows, events);
   assert.deepEqual(r, { issued: 3, rated: 3, onTime: 2, late: 1, unpaid: 1 });
   assert.equal(recordLabel(r), "2 of 3 invoices paid on time, 1 overdue unpaid");
-  const dash = settlementSplit(rows.map((x) => ({ ...x, fraction: "0xf", status: "" })), events, 1000);
+  const dash = settlementSplit(rows.map((x) => ({ ...x, status: "" })), events, 1000);
   assert.equal(dash.onTime, r.onTime);
   assert.equal(dash.late, r.late);
 });
