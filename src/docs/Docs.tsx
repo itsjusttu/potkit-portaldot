@@ -33,6 +33,19 @@ const CostTable = () => {
   ]} />;
 };
 
+/* One full cycle on the testnet, 18 Dec 2026 (README, "On-chain cost"): each figure includes the gas fee. */
+const StepCosts = () => {
+  const t = NETWORKS.testnet.token;
+  return <Table head={["Action", "Signer pays", "What comes back"]} rows={[
+    [<b>Deploy (once)</b>, `19.84 ${t}`, "Nothing: permanent"],
+    [<b>First invoice on a new contract</b>, `3.11 ${t}`, `2.31; the invoice counter's 0.77 stays`],
+    [<b>Each later invoice</b>, `2.34 ${t}`, `2.31 ${t}`],
+    [<b>List shares</b>, `0.79 ${t}`, "About 0.75, when the listing is cancelled"],
+    [<b>Buy shares</b>, `0.79 ${t}, plus the price`, "About 0.75, when the buyer claims"],
+    [<b>Settle</b>, `0.016 ${t}, plus the face value`, "Nothing"],
+  ]} />;
+};
+
 function HelpBrowse() {
   const [query, setQuery] = useState("");
   const search = useRef<HTMLInputElement>(null);
@@ -150,7 +163,8 @@ const DOCS: Record<string, Doc> = {
         <p>A business that has delivered work often has to wait to be paid.</p>
         <p>PotKit lets the issuer <b>record</b> that receivable with a face value and a due date, split into a fixed number of whole shares.</p>
         <p>Investors buy shares at a discount to face value; when the debtor pays, the money is split among whoever holds the shares at that moment. Every payment is native <b>{TOKEN}</b>.</p>
-        <Callout><b>Minimal by design.</b> This contract is as small as the flow allows, because Portaldot charges a deposit for every byte. There is no receipt NFT, no share token, no transfer of shares between wallets and no admin. Earlier PotKit versions had those; their records are in the repository history.</Callout>
+        <Callout><b>Minimal by design.</b> This contract is as small as the flow allows, because Portaldot charges a deposit for every byte. There is no receipt NFT, no share token, no transfer of shares between wallets and no admin. Earlier PotKit versions had those: see <a className="dx-a" href="#versions">Versions</a>.</Callout>
+        <Callout tone="warn"><b>Unaudited.</b> No one but the author has reviewed the contract, and it cannot be changed after deployment.</Callout>
         <Callout tone="warn"><b>Risks:</b> Anyone can create an invoice, and its details are whatever the issuer typed: no oracle, KYC, debtor signature or document is checked. Check the issuer address. A share is a pro-rata claim on the {TOKEN} pool only if someone settles. If the due date passes unpaid the invoice is shown as Overdue, but nothing is collected or paid automatically.</Callout>
         <Lifecycle />
       </> },
@@ -182,7 +196,8 @@ const DOCS: Record<string, Doc> = {
         <Payout />
         <p><b>Open listings.</b> Shares still in a listing are not in your balance: close the listing first, then claim.</p>
         <p><b>Addresses that refuse {TOKEN}.</b> If a payment to you fails (for example you are a contract without a receive function), the whole transaction is undone: your shares stay yours and no one else is affected. PotKit does not hold a credit for you.</p>
-        <p><b>Redeem.</b> Before settlement the issuer can remove the invoice while holding every share (open listings closed first). After settlement the issuer can remove it once every share has been claimed. Either way the record is cleared and the issuer gets its storage deposit back. A holder who never claims keeps that deposit locked, but nobody's money.</p>
+        <p><b>Redeem.</b> Before settlement the issuer can remove the invoice while holding every share (open listings closed first). After settlement the issuer can remove it once every share has been claimed. Either way the record is cleared and the issuer gets its storage deposit back.</p>
+        <Callout tone="warn"><b>Known lock case.</b> A holder who never claims keeps about 1.54 {TOKEN} of that issuer's deposit locked. Nobody else's funds are at risk. If the debtor never pays, the issuer can redeem only after holding every share again; until then each holder's share slot keeps its deposit (about 0.77 {TOKEN}) unless they sell.</Callout>
         <p><b>Who gets a deposit back.</b> The chain refunds a storage deposit to whoever signs the transaction that clears the slot, so PotKit lets each slot be cleared only by the wallet that created it. That is also why shares cannot be sent between wallets.</p>
       </> },
       { id: "verify", t: "Verify & data", art: "verify", body: <>
@@ -192,10 +207,25 @@ const DOCS: Record<string, Doc> = {
         <p>There is no backend or database: lists such as Explore are built from storage reads and event logs, so they depend on the RPC keeping those logs.</p>
       </> },
       { id: "costs", t: "Why so small?", body: <>
-        <p>Portaldot V3 (pallet-revive) charges a refundable <b>storage deposit</b> for every byte of contract code and every storage slot. The deploy deposit cannot be recovered later: a test on 18 Dec 2026 found that self-destruct returns the balance but leaves the code, storage and deposit in place.</p>
-        <p>PotKit is one hand-written Yul contract of {num2(NETWORKS.testnet.costs.bytes)} bytes.</p>
+        <p>Portaldot V3 (pallet-revive) charges a <b>storage deposit</b> for every byte of contract code and every storage slot. The deploy deposit is <b>permanent</b>: a test on 18 Dec 2026 found that self-destruct returns the balance but leaves the code, storage and deposit in place. A slot's deposit comes back to whoever signs the transaction that clears it.</p>
+        <p>PotKit is one hand-written Yul contract of {num2(NETWORKS.testnet.costs.bytes)} bytes. The previous version was 4,381 bytes and cost 72.19 {NETWORKS.testnet.token} to deploy; this one cost {num2(NETWORKS.testnet.costs.deploy)}.</p>
+        <h3>Measured on the testnet, 18 Dec 2026</h3>
+        <StepCosts />
+        <h3>Per network</h3>
         <CostTable />
         <p>Testnet: {NETWORKS.testnet.costs.basis} Mainnet: {NETWORKS.mainnet.costs.basis} Deposits for storage slots come back when the slot is cleared; the gas fee is separate.</p>
+      </> },
+      { id: "versions", t: "Versions", body: <>
+        <Table head={["Version", "What it is", "Status"]} rows={[
+          [<b>v1</b>, "The hackathon build: receipt NFT, share tokens, vault, settlement and market", "On the testnet since 19 Oct 2026; the live app's judge link"],
+          [<b>v2 / v2.1</b>, "Fixes: exact settlement, depositor-only redeem, claim-for with a 30-day grace period", "Tested on the testnet"],
+          [<b>D</b>, "The minimal contract for mainnet, described here", "Tested on the testnet 18 Dec 2026; see the addresses below"],
+        ]} />
+        <p><b>Removed since v2.1,</b> because every byte of code is a permanent deposit: the receipt NFT, the ERC-20 share tokens and transfers between wallets, minter permissions, view functions, error messages, claiming for someone else, and credit for failed payments. Anyone can now create an invoice, and shares are whole numbers.</p>
+        <Table head={["Network", "PotKit D contract"]} rows={[
+          [NETWORKS.testnet.name, <C>{NETWORKS.testnet.kit}</C>],
+          [NETWORKS.mainnet.name, NETWORKS.mainnet.kit ? <C>{NETWORKS.mainnet.kit}</C> : "Not deployed yet"],
+        ]} />
       </> },
     ],
   },
@@ -285,9 +315,15 @@ const DOCS: Record<string, Doc> = {
           <li><b>Anyone can issue.</b> Fake or misleading invoices can be created. Judge an invoice by its issuer address.</li>
           <li><b>Debtor willingness.</b> Nothing forces payment. “Overdue” is a computed status with no penalty, collateral or liquidation.</li>
           <li><b>Pricing.</b> Market prices are set by sellers; there is no check against face value.</li>
-          <li><b>A silent holder.</b> Someone who never claims keeps the issuer from redeeming, so the issuer's storage deposit for that invoice stays locked. A holder can do this on purpose.</li>
           <li><b>Event logs.</b> Notes, kinds, the list of listings and the history come from logs. If the RPC drops old logs, the app cannot show them, although balances and money are unaffected.</li>
           <li><b>Privacy.</b> Notes and all activity are public on-chain.</li>
+        </ul>
+      </> },
+      { id: "locks", t: "Known lock case", body: <>
+        <Callout tone="warn"><b>A holder who never claims keeps about 1.54 {TOKEN} of that issuer's storage deposit locked.</b> Nobody else's funds are at risk: the holder's money stays claimable by the holder, and other holders, sellers and invoices are not affected.</Callout>
+        <ul className="dx-ul">
+          <li>A lost key, a contract that refuses {TOKEN}, or shares left in a listing that is never cancelled have the same effect. A holder can also do it on purpose.</li>
+          <li><b>Never paid.</b> Before settlement the issuer can redeem only while holding every share. If the debtor never pays, the issuer has to get the shares back first; until then its deposit stays, and so does each holder's share-slot deposit (about 0.77 {TOKEN}), which a holder gets back only by selling.</li>
         </ul>
       </> },
       { id: "credit", t: "Credit risk and the due date", body: <>

@@ -4,6 +4,7 @@ import { HELP_FAQ, HELP_LINKS } from "./docs/helpData";
 import { EVIDENCE, LpShell, REPO, RPC, shortAddr } from "./lp/Shell";
 import { KIT } from "./lp/useLive";
 import { NETWORK as NET } from "./lib/network";
+import { NETWORKS } from "./lib/netconfig.js";
 
 /* Help page (potkit.pro/help) in the same system as the landing page: search, three steps to get started, guides, FAQ,
    network details and how to reach the builder. The guides and the FAQ text are the ones the app has always had
@@ -24,6 +25,7 @@ const NETWORK: [string, string, string?][] = [
   ["Gas token", NET.symbol],
   ["RPC", RPC.replace("https://", ""), RPC],
   ["PotKit contract", KIT ? shortAddr(KIT) : "Not deployed yet", KIT ? EVIDENCE : undefined],
+  ...(NET.key === "testnet" ? [["Mainnet contract", NETWORKS.mainnet.kit ? shortAddr(NETWORKS.mainnet.kit) : "Not deployed yet"] as [string, string]] : []),
   ["Node console", "node-console.portaldot.dev", `https://node-console.portaldot.dev/?rpc=${encodeURIComponent(NET.nodeWs)}`],
 ];
 
