@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { SNAPSHOT, type Live } from "./useLive";
-import { TOKEN } from "../lib/network";
+import { IS_TESTNET, TOKEN } from "../lib/network";
 
 /* The pinned "Live on testnet" block: three panels (Receipts, Market, Settlement) that follow the scroll. Every figure and
    every chart point comes from the chain through useLive; while the read is running the cards show skeletons, and when a
@@ -69,7 +69,7 @@ export function Bento({ live, idx, panels }: { live: Live; idx: number; panels: 
       <article className="lp-bc big"><span>Receipts minted</span>{num(live.receipts, loading)}<i className="lp-cap">Transactions on the contract over time, cumulative</i>
         {s ? <DotChart values={s.tx} on={idx === 0} label={`State-changing transactions, cumulative: ${last(s.tx)} by the last day`} /> : <Empty loading={loading} />}
       </article>
-      <article className="lp-bc"><span>State-changing transactions</span><b key={live.txs ?? SNAPSHOT.txs} className="num flash">{live.txs ?? SNAPSHOT.txs}</b><small>{live.txsLive ? "Counted from the event logs just now. All from two wallets, both the builder's." : `Snapshot, counted ${SNAPSHOT.date}. All from two wallets, both the builder's.`}</small></article>
+      <article className="lp-bc"><span>State-changing transactions</span><b key={live.txs ?? SNAPSHOT?.txs ?? "none"} className="num flash">{live.txs ?? SNAPSHOT?.txs ?? "—"}</b><small>{live.txsLive ? `Counted from the event logs just now.${IS_TESTNET ? " All from two wallets, both the builder's." : ""}` : SNAPSHOT ? `Snapshot, counted ${SNAPSHOT.date}. All from two wallets, both the builder's.` : "Counted from the event logs once they are read."}</small></article>
       <article className="lp-bc"><span>Receipts by status</span>
         <div className="lp-tiles" aria-label="Receipts by status">{live.rows.length ? live.rows.map((r) => <i key={r.id} className={`lp-tile ${tone(r.status)}`} title={`Receipt #${r.id}: ${r.status}`}><b className="num">#{r.id}</b></i>) : <Empty loading={loading} />}</div>
         <small>Open, settled or overdue, read from the contract now.</small></article>

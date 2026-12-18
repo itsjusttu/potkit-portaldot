@@ -1,5 +1,5 @@
 import { mappedAddress } from "./lib/chain";
-import { NETWORK } from "./lib/network";
+import { IS_TESTNET, NETWORK } from "./lib/network";
 import { FaucetButton } from "./Faucet";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { onTx, short, STATUSES, type Listing, type Row, type TxEvent } from "./lib/chain";
@@ -20,7 +20,7 @@ export function Toasts() {
       setList((l) => {
         const i = l.findIndex((x) => x.hash === e.hash);
         if (e.state === "slow") {
-          const next = i >= 0 ? l.map((x, j) => (j === i ? { ...x, kind: "pending", title: "Still confirming", detail: "Testnet is slow. Keep this tab open, no need to retry." } as Toast : x)) : [...l, { id: ++id, kind: "pending", title: "Still confirming", detail: "Testnet is slow. Keep this tab open, no need to retry.", hash: e.hash } as Toast];
+          const next = i >= 0 ? l.map((x, j) => (j === i ? { ...x, kind: "pending", title: "Still confirming", detail: `${IS_TESTNET ? "Testnet is" : "The network is"} slow. Keep this tab open, no need to retry.` } as Toast : x)) : [...l, { id: ++id, kind: "pending", title: "Still confirming", detail: `${IS_TESTNET ? "Testnet is" : "The network is"} slow. Keep this tab open, no need to retry.`, hash: e.hash } as Toast];
           return next;
         }
         if (e.state === "pending") return i >= 0 ? l : [...l.slice(-4), { id: ++id, kind: "pending", title: "Transaction pending", hash: e.hash }];
@@ -142,7 +142,7 @@ export function GasTip({ consoleUrl, guideUrl, account }: { consoleUrl: string; 
       <p>
         Gas is paid in {NETWORK.symbol} by your <b>mapped</b> Substrate account, not the 0x address. Map it once in the{" "}
         <a href={consoleUrl} target="_blank" rel="noreferrer">node console</a> (Developer → Runtime calls → reviveApi → accountId), then fund that account.{" "}
-        <a href={guideUrl} target="_blank" rel="noreferrer">Testnet guide</a>
+        {guideUrl && <a href={guideUrl} target="_blank" rel="noreferrer">Testnet guide</a>}
       </p>
       {account && <FaucetButton account={account} />}
       {mapped && (

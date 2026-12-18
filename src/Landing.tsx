@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ext } from "./docs/Chrome";
 import { KIT, useLive } from "./lp/useLive";
 import { Bento } from "./lp/Bento";
-import { LpShell, REPO, RPC, shortAddr, useLinks } from "./lp/Shell";
-import { NETWORK, TOKEN } from "./lib/network";
+import { EVIDENCE, LpShell, RPC, shortAddr, useLinks } from "./lp/Shell";
+import { IS_TESTNET, NETWORK, TOKEN } from "./lib/network";
 import { Count, Words, smooth, useActiveStep, useCrossProgress, usePinProgress } from "./lp/fx";
 import flowers2400 from "./assets/hero/flowers-2400.webp";
 import flowers1600 from "./assets/hero/flowers-1600.webp";
@@ -51,7 +51,9 @@ const STEPS: { t: string; d: string; state: string; line: string; fill: number }
 const LIMITS: [string, string][] = [
   ["Invoices are not verified", "The issuer enters the invoice details. PotKit does not check that the invoice or the debtor is real."],
   ["Payment is not guaranteed", "Buying shares is a credit risk on the issuer and the debtor. If the debtor does not pay, holders are not paid."],
-  ["Testnet only", "Everything runs on the Portaldot V3 testnet with test tokens that have no value."],
+  IS_TESTNET
+    ? ["Testnet only", "Everything runs on the Portaldot V3 testnet with test tokens that have no value."]
+    : ["Real funds", `On mainnet you pay and receive real ${TOKEN}. Use only an amount you can afford to lose.`],
   ["Unaudited", "The contract was written and tested by one person. It has not been audited by anyone else and it cannot be changed after deployment."],
 ];
 
@@ -109,7 +111,7 @@ export function Landing() {
                 <a className="lp-btn solid lg" href={launch}>Launch App</a>
                 <a className="lp-btn ghost lg" href={tab("verify", "&id=1")}>See a live receipt</a>
               </div>
-              <p className="lp-fine">Testnet demo. Invoice details are provided by the issuer and not verified; payment is not guaranteed.</p>
+              <p className="lp-fine">{IS_TESTNET ? "Testnet demo." : "Unaudited software."} Invoice details are provided by the issuer and not verified; payment is not guaranteed.</p>
             </div>
             <div className="lp-stmt" aria-hidden={false}>
               <Words text={STATEMENT} />
@@ -130,11 +132,11 @@ export function Landing() {
           <div className="lp-pin-in">
             <div className="lp-wrap">
               <div className="lp-pin-head lp-rv">
-                <p className="lp-eyebrow">Live on testnet</p>
+                <p className="lp-eyebrow">Live on {IS_TESTNET ? "testnet" : "mainnet"}</p>
                 <h2>Read from the contract, not from a slide</h2>
               </div>
               <Bento live={live} idx={idx} panels={PANELS} />
-              <p className="lp-pin-note"><i className={`lp-dot ${live.updatedAt ? "on" : ""}`} aria-hidden />Your browser reads these figures from the PotKit contract on the Portaldot V3 testnet, with the same functions the app uses, and asks again every 15 seconds while this page is open{live.updatedAt ? `. Last read ${new Date(live.updatedAt).toLocaleTimeString("en-GB")}` : ""}. A dash means the public RPC did not answer; nothing is filled in.</p>
+              <p className="lp-pin-note"><i className={`lp-dot ${live.updatedAt ? "on" : ""}`} aria-hidden />Your browser reads these figures from the PotKit contract on {NETWORK.name}, with the same functions the app uses, and asks again every 15 seconds while this page is open{live.updatedAt ? `. Last read ${new Date(live.updatedAt).toLocaleTimeString("en-GB")}` : ""}. A dash means the public RPC did not answer; nothing is filled in.</p>
             </div>
           </div>
         </section>
@@ -162,13 +164,13 @@ export function Landing() {
             <div className="lp-proof lp-rv">
               <p className="lp-eyebrow">Check it yourself</p>
               <h2>The contract is public</h2>
-              <p>Every step of the recorded run, from deploy to redeem, has a transaction hash you can look up.</p>
+              <p>{IS_TESTNET ? "Every step of the recorded run, from deploy to redeem, has a transaction hash you can look up." : "Every transaction on the contract has a hash you can look up. There is no recorded run on mainnet yet."}</p>
               <dl>
-                <div><dt>Contract</dt><dd className="num"><a href={`${REPO}#testnet-evidence`} {...ext}>{shortAddr(KIT)}</a></dd></div>
+                <div><dt>Contract</dt><dd className="num">{KIT ? <a href={EVIDENCE} {...ext}>{shortAddr(KIT)}</a> : "Not deployed yet"}</dd></div>
                 <div><dt>Chain</dt><dd className="num">{NETWORK.name} · {NETWORK.id}</dd></div>
-                <div><dt>Deployed</dt><dd className="num">Block 97421 · 2026-10-19</dd></div>
+                {IS_TESTNET && <div><dt>Deployed</dt><dd className="num">Block 97421 · 2026-10-19</dd></div>}
               </dl>
-              <a className="lp-link" href={`${REPO}#testnet-evidence`} {...ext}>Read the evidence table<span aria-hidden> →</span></a>
+              <a className="lp-link" href={EVIDENCE} {...ext}>{IS_TESTNET ? "Read the evidence table" : "Read the network details"}<span aria-hidden> →</span></a>
             </div>
           </div>
         </section>

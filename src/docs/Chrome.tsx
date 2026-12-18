@@ -1,4 +1,5 @@
 import { appUrl } from "../routes";
+import { IS_TESTNET } from "../lib/network";
 
 // All external links live here, grouped once (header dropdowns + footer columns read from these).
 // Every URL was already present in earlier versions; nothing new is invented.
@@ -10,7 +11,8 @@ export const L = {
   repo: "https://github.com/portaldotVolunteer/Portaldot",
   whitepaper: "https://portaldot-network.gitbook.io/portaldot-network-docs",
   docs: "https://portaldot-dev.readthedocs.io/en/latest/",
-  guide: "https://github.com/ItsCogumellum/portaldot-v3-testnet-guide",
+  /** the V3 testnet guide (mapping an account, getting gas); empty on mainnet, where it does not apply */
+  guide: IS_TESTNET ? "https://github.com/ItsCogumellum/portaldot-v3-testnet-guide" : "",
   hackathon: "https://dorahacks.io/hackathon/portaldot-hacker-house-2026/detail",
 };
 export const ext = { target: "_blank", rel: "noreferrer noopener" } as const;

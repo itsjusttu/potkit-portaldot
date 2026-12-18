@@ -27,11 +27,15 @@ export type NetworkEntry = {
   rpcUrls: string[];
   nodeWs: string;
   kit: string;
+  /** block of the kit's deploy transaction (null while there is no kit) */
+  kitBlock: number | null;
   costs: NetworkCosts;
 };
 
 export type ResolvedNetwork = {
   key: string;
+  /** true for the test network */
+  testnet: boolean;
   id: number;
   name: string;
   /** gas token as wallets show it */
@@ -41,10 +45,11 @@ export type ResolvedNetwork = {
   rpcUrls: string[];
   nodeWs: string;
   kit: string;
+  kitBlock: number | null;
   costs: NetworkCosts;
 };
 
 export const DEFAULT_NETWORK: string;
 export const NETWORKS: { testnet: NetworkEntry; mainnet: NetworkEntry } & Record<string, NetworkEntry>;
-export function resolveNetwork(env?: Record<string, string | undefined>): ResolvedNetwork;
+export function resolveNetwork(env?: Record<string, string | undefined>, table?: Record<string, NetworkEntry>): ResolvedNetwork;
 export function blockLink(net: { nodeWs: string }, block: bigint | number | string): string;

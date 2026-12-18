@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { L, ext, IcoTelegram } from "./docs/Chrome";
 import { HELP_FAQ, HELP_LINKS } from "./docs/helpData";
-import { LpShell, REPO, RPC, shortAddr } from "./lp/Shell";
+import { EVIDENCE, LpShell, REPO, RPC, shortAddr } from "./lp/Shell";
 import { KIT } from "./lp/useLive";
 import { NETWORK as NET } from "./lib/network";
 
@@ -23,8 +23,8 @@ const NETWORK: [string, string, string?][] = [
   ["Chain ID", String(NET.id)],
   ["Gas token", NET.symbol],
   ["RPC", RPC.replace("https://", ""), RPC],
-  ["PotKit contract", shortAddr(KIT), `${REPO}#testnet-evidence`],
-  ["Node console", "node-console.portaldot.dev", "https://node-console.portaldot.dev"],
+  ["PotKit contract", KIT ? shortAddr(KIT) : "Not deployed yet", KIT ? EVIDENCE : undefined],
+  ["Node console", "node-console.portaldot.dev", `https://node-console.portaldot.dev/?rpc=${encodeURIComponent(NET.nodeWs)}`],
 ];
 
 export function Help() {

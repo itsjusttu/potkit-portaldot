@@ -16,7 +16,7 @@ import {
 } from "viem";
 import { Fraction, Lens, PotKit, REASON_CODES } from "../generated/artifacts";
 import { selectedProvider } from "./wallets";
-import { NETWORK, TOKEN } from "./network";
+import { IS_TESTNET, NETWORK, TOKEN } from "./network";
 import { settleValue } from "./settlecheck";
 import { backoffMs, isTransient, loadStep, onScanOk, onScanRefused, saveStep, SCAN_MIN, startScan, TRANSIENT_RETRIES } from "./scanstep";
 
@@ -43,7 +43,8 @@ export const portaldot = defineChain({
 });
 
 export const CONSOLE = "https://node-console.portaldot.dev/";
-export const GUIDE = "https://github.com/ItsCogumellum/portaldot-v3-testnet-guide";
+/** the V3 testnet guide; empty on mainnet, where the app does not link it */
+export const GUIDE = IS_TESTNET ? "https://github.com/ItsCogumellum/portaldot-v3-testnet-guide" : "";
 export const KINDS = ["Invoice", "Content right", "Equipment"] as const;
 export const ZERO = "0x0000000000000000000000000000000000000000";
 
@@ -285,7 +286,7 @@ async function confirm(hash: Hash) {
       emitTx({ hash, state: "slow" });
       return reader.waitForTransactionReceipt({ hash, pollingInterval: 2_000, timeout: 600_000 }).catch((retryError) => {
         if (/timed? ?out|WaitForTransactionReceiptTimeout/i.test(`${(retryError as Error).name} ${(retryError as Error).message}`))
-          throw new TxError("Still unconfirmed after 10 minutes — the testnet may be slow. Check the hash before retrying", hash);
+          throw new TxError(`Still unconfirmed after 10 minutes — ${IS_TESTNET ? "the testnet" : "the network"} may be slow. Check the hash before retrying`, hash);
         throw new TxError("Could not confirm the transaction", hash, retryError);
       });
     });

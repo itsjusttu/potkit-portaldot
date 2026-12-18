@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Ico } from "../AppUi";
 import { FaucetButton } from "../Faucet";
 import type { Ctx, Tab } from "./ctx";
-import { TOKEN } from "../lib/network";
+import { IS_TESTNET, NETWORK, TOKEN } from "../lib/network";
 
 const KEY = "potkit.tour.hidden";
 const same = (a?: string, b?: string) => Boolean(a && b && a.toLowerCase() === b.toLowerCase());
@@ -23,7 +23,7 @@ export function lifecycleSteps(c: Ctx): Step[] {
   const firstLocked = c.rows.find((r) => same(r.depositor, me) && r.fraction && !r.settle.settled);
   return [
     { t: "Connect a wallet", d: "Any EVM browser wallet. Explore and Verify work without one.", done: Boolean(me), go: me ? undefined : ["Connect", "dashboard"] },
-    { t: "Get testnet gas", d: `${TOKEN} pays for gas and purchases and has no real value. The PotKit faucet is closed; the Portaldot team hands out test tokens (Discord).`, done: (c.native ?? 0n) > 0n, extra: me && !((c.native ?? 0n) > 0n) ? <FaucetButton account={me} compact onFunded={() => void c.refresh()} /> : undefined },
+    { t: IS_TESTNET ? "Get testnet gas" : `Get ${TOKEN} for gas`, d: IS_TESTNET ? `${TOKEN} pays for gas and purchases and has no real value. The PotKit faucet is closed; the Portaldot team hands out test tokens (Discord).` : `${TOKEN} pays for gas and purchases and has real value. There is no faucet on mainnet: send ${TOKEN} to your mapped account.`, done: (c.native ?? 0n) > 0n, extra: me && !((c.native ?? 0n) > 0n) ? <FaucetButton account={me} compact onFunded={() => void c.refresh()} /> : undefined },
     { t: "Mint a receipt", d: cannotMint ? "This wallet cannot mint on this deployment: only the issuer or an approved minter can. Ask the issuer to approve your address, or run the local demo (README)." : "Describe an invoice and mint it as an ERC-721 receipt.", done: minted, go: cannotMint ? undefined : ["Issue", "issue"] },
     { t: "Lock it into shares", d: cannotMint ? "Needs a receipt you own; receipts are minted by the issuer or an approved minter." : "Set face value, due date and share count in one transaction.", done: locked, go: cannotMint ? undefined : ["Add terms", "issue"] },
     { t: "List shares for sale", d: `Offer some shares at a discount to raise ${TOKEN} now.`, done: listed, go: ["Sell", "trade", firstLocked ? { sell: String(firstLocked.id) } : {}] },
@@ -45,7 +45,7 @@ export function Tour({ c }: { c: Ctx }) {
   const next = steps.findIndex((s) => !s.done);
   return (
     <section className="tour" aria-labelledby="tour-h">
-      <header><div><h2 id="tour-h">Try the full lifecycle</h2><p className="muted">Each step is checked against this wallet's on-chain activity on Portaldot V3 testnet.</p></div>
+      <header><div><h2 id="tour-h">Try the full lifecycle</h2><p className="muted">Each step is checked against this wallet's on-chain activity on {NETWORK.name}.</p></div>
         <div className="tour-meta"><span className="num">{done}/{steps.length}</span><button type="button" className="btn sm" onClick={() => hide(true)}>Hide</button></div></header>
       <div className="tour-bar" role="progressbar" aria-label="Lifecycle progress" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={done}><i style={{ width: `${(done / steps.length) * 100}%` }} /></div>
       <ol>{steps.map((s, i) => (

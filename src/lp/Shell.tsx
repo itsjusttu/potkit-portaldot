@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { L, app, ext, page } from "../docs/Chrome";
 import { MegaNav, type MegaMenu } from "./Mega";
 import { KIT } from "./useLive";
-import { NETWORK, TOKEN } from "../lib/network";
+import { IS_TESTNET, NETWORK, TOKEN } from "../lib/network";
 import "../styles/brand.css";
 import "./lp.css";
 import hero1600 from "../assets/hero/hero-1600.webp";
@@ -11,6 +11,8 @@ import hero1600 from "../assets/hero/hero-1600.webp";
    scroll reveal and the pill that the navigation turns into after the first scroll. */
 
 export const REPO = "https://github.com/itsjusttu/potkit-portaldot";
+/** README section with the on-chain evidence: the testnet runs, or the network table on mainnet (no mainnet runs yet) */
+export const EVIDENCE = REPO + (IS_TESTNET ? "#testnet-evidence" : "#networks");
 export const RPC = NETWORK.rpcUrls[0]!; // VITE_RPC_URL, default the public V3 testnet RPC
 export const shortAddr = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
@@ -19,8 +21,8 @@ export function useLinks() {
   const judge = new URLSearchParams(location.search);
   const hasJudge = ["kit", "vault", "receipt"].some((k) => judge.has(k));
   // always name the contract: a build without VITE_KIT (a local clone) would otherwise open an app with no market
-  const launch = app(hasJudge ? location.search : `?kit=${KIT}`);
-  const tab = (t: string, extra = "") => app(`?${hasJudge ? `${location.search.slice(1)}&` : `kit=${KIT}&`}tab=${t}${extra}`);
+  const launch = app(hasJudge ? location.search : KIT ? `?kit=${KIT}` : "");
+  const tab = (t: string, extra = "") => app(`?${hasJudge ? `${location.search.slice(1)}&` : KIT ? `kit=${KIT}&` : ""}tab=${t}${extra}`);
   return { hasJudge, launch, tab };
 }
 
@@ -45,7 +47,7 @@ function buildMenus(launch: string, tab: (t: string, extra?: string) => string):
     { id: "ecosystem", label: "Ecosystem", groups: [
         { label: "Portaldot", items: [
           { title: "Portaldot", desc: "The network PotKit runs on.", href: L.website, icon: "globe", ext: true },
-          { title: "V3 testnet guide", desc: "Map your account and get gas.", href: L.guide, icon: "link", ext: true },
+          ...(L.guide ? [{ title: "V3 testnet guide", desc: "Map your account and get gas.", href: L.guide, icon: "link", ext: true } as const] : []),
           { title: "Developer docs", desc: "Build on Portaldot.", href: L.docs, icon: "code", ext: true } ] },
         { label: "Community", items: [
           { title: "Whitepaper", desc: "Network design.", href: L.whitepaper, icon: "file", ext: true },
@@ -54,7 +56,9 @@ function buildMenus(launch: string, tab: (t: string, extra?: string) => string):
       preview: { pos: "86% 36%", caption: "Built on Portaldot V3", cta: ["Portaldot", L.website] } },
     { id: "about", label: "About", groups: [ { items: [
         { title: "GitHub", desc: "Source code, MIT licence.", href: REPO, icon: "git", ext: true },
-        { title: "Testnet evidence", desc: "Transaction hashes you can look up.", href: REPO + "#testnet-evidence", icon: "file", ext: true },
+        IS_TESTNET
+          ? { title: "Testnet evidence", desc: "Transaction hashes you can look up.", href: EVIDENCE, icon: "file", ext: true } as const
+          : { title: "Networks and costs", desc: "Chain, RPC and what it costs.", href: EVIDENCE, icon: "file", ext: true } as const,
         { title: "DoraHacks page", desc: "The hackathon submission.", href: L.hackathon, icon: "flag", ext: true },
         { title: "The builder", desc: "One person: itsjusttu on GitHub.", href: "https://github.com/itsjusttu", icon: "user", ext: true } ] } ],
       preview: { pos: "40% 70%", caption: "Open source", cta: ["View the repository", REPO] } },
@@ -117,13 +121,13 @@ export function LpShell({ children, plain = false }: { children: ReactNode; plai
       <footer className="lp-foot">
         <div className="lp-wrap">
           <div className="lp-foot-cols">
-            <div className="lp-foot-brand"><a className="lp-logo" href="/" aria-label="PotKit home"><Mark size={24} /><span>PotKit</span></a><p>Invoice financing on Portaldot V3. Testnet demo built by one person.</p></div>
+            <div className="lp-foot-brand"><a className="lp-logo" href="/" aria-label="PotKit home"><Mark size={24} /><span>PotKit</span></a><p>Invoice financing on Portaldot V3. {IS_TESTNET ? "Testnet demo" : "Unaudited software"} built by one person.</p></div>
             <nav aria-label="Product"><h4>Product</h4><a href={launch}>Launch App</a><a href={tab("verify")}>Verify a receipt</a><a href={tab("trade")}>Trade</a></nav>
             <nav aria-label="Learn"><h4>Docs</h4><a href={page("/how-it-works")}>How it works</a><a href={page("/protocol")}>Protocol</a><a href={page("/security")}>Security</a><a href={page("/help")}>Help</a></nav>
             <nav aria-label="Project"><h4>Project</h4><a href={REPO} {...ext}>GitHub</a><a href={L.hackathon} {...ext}>DoraHacks page</a><a href={L.discord} {...ext}>Portaldot Discord</a></nav>
           </div>
           <div className="lp-foot-base">
-            <span>Chain {NETWORK.id} · RPC {RPC.replace("https://", "")} · Contract <span className="num">{shortAddr(KIT)}</span></span>
+            <span>Chain {NETWORK.id} · RPC {RPC.replace("https://", "")} · Contract <span className="num">{KIT ? shortAddr(KIT) : "not deployed yet"}</span></span>
             <span>Video: <a href="https://www.pexels.com/video/15170398/" {...ext}>Pexels</a> (Ho Chi Minh City). Closing photo: <a href="https://www.pexels.com/photo/flower-bicycle-on-a-vibrant-street-scene-37321262/" {...ext}>Tuan Phan, Pexels</a>. Menu photo: Dragon Bridge, Da Nang, own work. © 2026 PotKit, MIT licence.</span>
           </div>
         </div>

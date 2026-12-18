@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import "./theme-tokens.css";
 import "./landing-pk.css";
 import { L, app, ext, page } from "./docs/Chrome";
+import { IS_TESTNET } from "./lib/network";
 
 /* Shared chrome of the PotKit marketing system (.pl): the landing page and the doc pages (help, how it works, protocol,
    security) use the same top bar, header, footer and motion helpers, so the two always look like one site. */
@@ -14,7 +15,7 @@ export const RESOURCES: Item[] = [
   { label: "Security model", href: page("/security"), note: "What is and is not enforced", internal: true },
   { label: "Portaldot whitepaper", href: L.whitepaper, note: "Network design" },
   { label: "Developer docs", href: L.docs, note: "Build on Portaldot" },
-  { label: "V3 testnet guide", href: L.guide, note: "Map account, get gas" },
+  ...(L.guide ? [{ label: "V3 testnet guide", href: L.guide, note: "Map account, get gas" }] : []),
 ];
 export const COMMUNITY: Item[] = [
   { label: "PotKit on X", href: X },
@@ -90,9 +91,9 @@ function Menu({ label, items, current = false }: { label: string; items: Item[];
   );
 }
 
-/** Top bar that says this is a testnet demo. */
+/** Top bar that says this is a testnet demo (on mainnet: that the software is unaudited and the funds are real). */
 export function TestnetBar({ launch }: { launch: string }) {
-  return <div className="pl-bar"><div className="pl-wrap"><span><i className="pl-pulse" aria-hidden />Portaldot V3 testnet demo · no real value</span><a href={launch}>Launch the demo <Arr /></a></div></div>;
+  return <div className="pl-bar"><div className="pl-wrap"><span><i className="pl-pulse" aria-hidden />{IS_TESTNET ? "Portaldot V3 testnet demo · no real value" : "Portaldot V3 mainnet · unaudited, real funds"}</span><a href={launch}>{IS_TESTNET ? "Launch the demo" : "Launch the app"} <Arr /></a></div></div>;
 }
 
 /** `active` is the path of the current doc page; it marks the matching link (or the Resources menu that holds it). */
@@ -135,7 +136,7 @@ export function Footer({ launch }: { launch: string }) {
           <nav aria-label="Resources"><h4>Resources</h4>{RESOURCES.filter((x) => !x.internal).map((x) => <a key={x.label} href={x.href} {...ext}>{x.label}</a>)}<a href={L.repo} {...ext}>Portaldot node repo</a></nav>
           <nav aria-label="Community"><h4>Community</h4>{COMMUNITY.map((x) => <a key={x.label} href={x.href} {...ext}>{x.label}</a>)}</nav>
         </div>
-        <div className="pl-foot-base"><span className="pl-logo sm"><img src="/potkit-p-circle-white.svg" alt="" width={24} height={24} />PotKit</span><span>© 2026 PotKit · Not affiliated with Portaldot · Testnet only</span></div>
+        <div className="pl-foot-base"><span className="pl-logo sm"><img src="/potkit-p-circle-white.svg" alt="" width={24} height={24} />PotKit</span><span>© 2026 PotKit · Not affiliated with Portaldot · {IS_TESTNET ? "Testnet only" : "Unaudited"}</span></div>
       </div>
     </footer>
   );

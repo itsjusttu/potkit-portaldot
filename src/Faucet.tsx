@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { mappedAddress, portaldot } from "./lib/chain";
 import { Ico } from "./AppUi";
 import { L } from "./docs/Chrome";
-import { GAS_SYMBOL, TOKEN } from "./lib/network";
+import { GAS_SYMBOL, IS_TESTNET, TOKEN } from "./lib/network";
 
 /** Response shapes of /api/faucet (see api/_faucet-core.ts). */
 type Status = { ok: boolean; enabled: boolean; address?: string; balance?: string; amount?: string; empty?: boolean; reason?: string; error?: string; message?: string;
@@ -47,7 +47,9 @@ export function FaucetButton({ account, onFunded, compact = false, hideManualAdd
   };
 
   const copy = () => void navigator.clipboard?.writeText(mapped).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1300); });
-  const closed = <>The PotKit faucet is not active on this deployment. Test {TOKEN} is handed out by the Portaldot team to hackathon participants: ask on the <a href={L.discord} target="_blank" rel="noreferrer">Portaldot Discord</a> and give them your mapped Portaldot account (the address starting with 5).</>;
+  const closed = IS_TESTNET
+    ? <>The PotKit faucet is not active on this deployment. Test {TOKEN} is handed out by the Portaldot team to hackathon participants: ask on the <a href={L.discord} target="_blank" rel="noreferrer">Portaldot Discord</a> and give them your mapped Portaldot account (the address starting with 5).</>
+    : <>There is no faucet on mainnet. Gas is paid in {GAS_SYMBOL} by your mapped Portaldot account (the address starting with 5): send {GAS_SYMBOL} to it yourself.</>;
   const manual = (why: ReactNode) => (
     <div className={`faucet off ${compact ? "compact" : ""}`}>
       {why ? <p className="muted small">{why}</p> : null}

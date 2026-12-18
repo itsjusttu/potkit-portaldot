@@ -17,24 +17,25 @@ test("no variables: the testnet, with the values the app has always used", () =>
   assert.equal(resolveNetwork({ VITE_NETWORK: " ", VITE_CHAIN_ID: "", VITE_RPC_URL: "  " }).id, 420420777);
 });
 
-test("mainnet is not usable until its TODO values are filled: the error says what is missing", () => {
-  assert.equal(NETWORKS.mainnet.chainId, null);
-  assert.deepEqual(NETWORKS.mainnet.rpcUrls, []);
-  assert.equal(NETWORKS.mainnet.kit, "");
-  assert.throws(() => resolveNetwork({ VITE_NETWORK: "mainnet" }), (e) => /mainnet/.test(e.message) && /chain id/.test(e.message) && /RPC URL/.test(e.message));
-  // one missing value is named alone
-  assert.throws(() => resolveNetwork({ VITE_NETWORK: "mainnet", VITE_CHAIN_ID: "1234" }), (e) => /RPC URL/.test(e.message) && !/chain id/.test(e.message));
-  // it never falls back to the testnet by itself
-  assert.throws(() => resolveNetwork({ VITE_NETWORK: "Mainnet" }));
+test("mainnet: the chain id and RPC checked on 18 Dec 2026, POT, the live node; the PotKit address is still a TODO", () => {
+  const n = resolveNetwork({ VITE_NETWORK: "mainnet" });
+  assert.deepEqual([n.key, n.testnet, n.id, n.token, n.symbol, n.name], ["mainnet", false, 780780777, "POT", "POT", "Portaldot Mainnet"]);
+  assert.deepEqual(n.rpcUrls, ["https://live-evm-rpc-v3.portaldot.dev"]);
+  assert.equal(n.nodeWs, "wss://live-v3-node.portaldot.dev");
+  assert.equal(n.kit, "", "nothing is deployed on mainnet yet");
+  assert.equal(resolveNetwork({}).testnet, true);
+  // the name is case-insensitive and does not fall back to the testnet
+  assert.equal(resolveNetwork({ VITE_NETWORK: " Mainnet " }).id, 780780777);
+  // single values still override it
+  assert.equal(resolveNetwork({ VITE_NETWORK: "mainnet", VITE_RPC_URL: "https://rpc2.invalid" }).rpcUrls[0], "https://rpc2.invalid");
 });
 
-test("mainnet with the two missing values given: POT, the old deposit level, the live node", () => {
-  const n = resolveNetwork({ VITE_NETWORK: "mainnet", VITE_CHAIN_ID: "4242", VITE_RPC_URL: "https://rpc.example.invalid, https://rpc2.example.invalid" });
-  assert.deepEqual([n.key, n.id, n.token, n.symbol], ["mainnet", 4242, "POT", "POT"]);
-  assert.deepEqual(n.rpcUrls, ["https://rpc.example.invalid", "https://rpc2.example.invalid"]);
-  assert.equal(n.nodeWs, "wss://live-v3-node.portaldot.dev");
-  assert.equal(n.costs.perByte, 0.06);
-  assert.equal(n.costs.perItem, 0.15);
+test("an entry with a missing chain id or RPC is refused with a message that names what is missing", () => {
+  const entry = (over) => ({ ...NETWORKS.mainnet, ...over });
+  assert.throws(() => resolveNetwork({ VITE_NETWORK: "mainnet" }, { mainnet: entry({ chainId: null, rpcUrls: [] }) }), (e) => /mainnet/.test(e.message) && /chain id/.test(e.message) && /RPC URL/.test(e.message));
+  assert.throws(() => resolveNetwork({ VITE_NETWORK: "mainnet" }, { mainnet: entry({ rpcUrls: [] }) }), (e) => /RPC URL/.test(e.message) && !/chain id/.test(e.message));
+  // the variables can complete it
+  assert.equal(resolveNetwork({ VITE_NETWORK: "mainnet", VITE_CHAIN_ID: "7", VITE_RPC_URL: "https://x.invalid" }, { mainnet: entry({ chainId: null, rpcUrls: [] }) }).id, 7);
 });
 
 test("single-value overrides apply on top of the chosen entry; bad values are refused", () => {
@@ -45,14 +46,15 @@ test("single-value overrides apply on top of the chosen entry; bad values are re
   assert.throws(() => resolveNetwork({ VITE_NETWORK: "stagenet" }), /VITE_NETWORK/);
 });
 
-test("cost figures: the mainnet column is the old level, the testnet one is a fifth of it", () => {
+test("cost figures: both networks run the cut deposit rates; mainnet's are estimates from the testnet measurement", () => {
   const t = NETWORKS.testnet.costs, m = NETWORKS.mainnet.costs;
-  assert.ok(Math.abs(t.perByte * 5 - m.perByte) < 1e-9);
-  assert.ok(Math.abs(t.perItem * 5 - m.perItem) < 1e-9);
+  assert.deepEqual([t.perByte, t.perItem, m.perByte, m.perItem], [0.012, 0.03, 0.012, 0.03]); // mainnet runtime constants read 18 Dec 2026
   assert.equal(t.deploy, 72.19); // measured 9 Dec 2026 (DEVLOG)
   assert.equal(t.mint, 1.57);
-  assert.equal(m.deploy, 359.12); // measured on the testnet at the old level, 27 Nov 2026
-  assert.equal(m.mint, 7.71);
+  assert.equal(m.deploy, t.deploy); // estimate, not measured on mainnet
+  assert.equal(m.mint, t.mint);
+  assert.match(m.basis, /estimate/i);
+  assert.match(m.caption, /estimate/i);
   for (const c of [t, m]) assert.ok(c.level && c.basis && c.caption);
 });
 

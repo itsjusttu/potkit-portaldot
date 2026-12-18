@@ -5,7 +5,7 @@ import { app, page, IcoTelegram } from "./Chrome";
 import { HELP_FAQ, HELP_LINKS } from "./helpData";
 import { MarketArt, ReceiptArt, StepArt, VaultArt } from "./Art";
 import { NETWORKS } from "../lib/netconfig.js";
-import { TOKEN } from "../lib/network";
+import { IS_TESTNET, TOKEN } from "../lib/network";
 
 type Sec = { id: string; t: string; body: ReactNode; art?: string };
 type Doc = { path: string; kicker: string; title: string; lede: string; facts?: string[]; secs: Sec[]; next: [string, string] };
@@ -28,8 +28,8 @@ const CostTable = () => {
     [<b>Per byte of contract code</b>, `${num2(t.costs.perByte)} ${t.token}`, `${num2(m.costs.perByte)} ${m.token}`],
     [<b>Per storage item</b>, `${num2(t.costs.perItem)} ${t.token}`, `${num2(m.costs.perItem)} ${m.token}`],
     [<b>One new storage slot</b>, `about ${num2(t.costs.slot)} ${t.token} (estimate)`, `about ${num2(m.costs.slot)} ${m.token} (estimate)`],
-    [<b>Deploy PotKit (4,381 bytes)</b>, `${num2(t.costs.deploy)} ${t.token} (measured)`, `about ${num2(m.costs.deploy)} ${m.token} (old level; not measured on mainnet)`],
-    [<b>First mint on a new kit</b>, `${num2(t.costs.mint)} ${t.token} (measured)`, `about ${num2(m.costs.mint)} ${m.token} (old level; not measured on mainnet)`],
+    [<b>Deploy PotKit (4,381 bytes)</b>, `${num2(t.costs.deploy)} ${t.token} (measured)`, `about ${num2(m.costs.deploy)} ${m.token} (estimate from the testnet; not deployed on mainnet)`],
+    [<b>First mint on a new kit</b>, `${num2(t.costs.mint)} ${t.token} (measured)`, `about ${num2(m.costs.mint)} ${m.token} (estimate from the testnet)`],
   ]} />;
 };
 
@@ -203,7 +203,7 @@ const DOCS: Record<string, Doc> = {
       </> },
       { id: "costs", t: "Why one contract?", body: <>
         <p>Portaldot V3 (pallet-revive) charges a refundable <b>storage deposit</b>: a deposit for every byte of contract code and for every storage slot a contract writes. The original four Solidity contracts cost ≈ 1,386 {NETWORKS.testnet.token} to deploy at the old deposit level, more than a hackathon participant's 500 {NETWORKS.testnet.token} allowance.</p>
-        <p>PotKit is one 4.4 KB contract (4,381 bytes), hand-written in Yul, deployable in one transaction. Everything view-only (status, claimable, metadata JSON) is computed off-chain by Lens. What it costs depends on the network and its deposit level: on 9 Dec 2026 the Portaldot team cut the testnet deposits to 20% of the previous level, and says the cut is coming to mainnet.</p>
+        <p>PotKit is one 4.4 KB contract (4,381 bytes), hand-written in Yul, deployable in one transaction. Everything view-only (status, claimable, metadata JSON) is computed off-chain by Lens. Both networks run the same, cut deposit rates: the Portaldot team cut the testnet deposits to 20% of the previous level on 9 Dec 2026, and the mainnet runtime (spec 3002) already has the same rates. The mainnet column below is an estimate from the testnet measurements, because nothing is deployed on mainnet.</p>
         <CostTable />
         <p>Testnet: {NETWORKS.testnet.costs.basis} Mainnet: {NETWORKS.mainnet.costs.basis} Deposits are refundable when storage is cleared; the gas fee is separate and was not cut.</p>
       </> },
@@ -276,11 +276,13 @@ const DOCS: Record<string, Doc> = {
   },
   "/security": {
     path: "/security", kicker: "Security", title: "Security model",
-    lede: "What the contract enforces, how value moves, and what PotKit does not protect against. This is a hackathon build: it runs on the testnet and is not deployed to mainnet.",
-    next: ["/how-it-works", "How it works"], facts: ["Not audited", "Testnet only", "No admin function over funds"],
+    lede: IS_TESTNET ? "What the contract enforces, how value moves, and what PotKit does not protect against. This is a hackathon build: it runs on the testnet and is not deployed to mainnet." : "What the contract enforces, how value moves, and what PotKit does not protect against. This is an unaudited build: on mainnet it moves real funds.",
+    next: ["/how-it-works", "How it works"], facts: ["Not audited", IS_TESTNET ? "Testnet only" : "Real funds", "No admin function over funds"],
     secs: [
       { id: "status", t: "Status & scope", body: <>
-        <Callout tone="warn"><b>Not audited. Testnet only.</b> PotKit runs on Portaldot V3 testnet with test {NETWORKS.testnet.token}; nothing is deployed to mainnet. Do not use with real value.</Callout>
+        {IS_TESTNET
+          ? <Callout tone="warn"><b>Not audited. Testnet only.</b> PotKit runs on Portaldot V3 testnet with test {NETWORKS.testnet.token}; nothing is deployed to mainnet. Do not use with real value.</Callout>
+          : <Callout tone="warn"><b>Not audited. Real funds.</b> This build is pointed at Portaldot mainnet, where {TOKEN} has real value. The contract has not been audited by anyone else and cannot be changed after deployment: use only an amount you can afford to lose.</Callout>}
         <p>One hand-written Yul contract (about 4.4 KB compiled), no external dependencies, no proxies and no upgrade path. Hand-written Yul has none of Solidity's automatic checks, so every bound is explicit in the code and covered by tests.</p>
         <p>There is <b>no owner, no pause and no admin function over funds</b>; the issuer can only manage minters.</p>
       </> },

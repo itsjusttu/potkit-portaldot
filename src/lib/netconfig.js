@@ -5,8 +5,8 @@
 // older single-value overrides still work on top of the chosen entry: VITE_CHAIN_ID, VITE_CHAIN_NAME, VITE_NATIVE_SYMBOL,
 // VITE_RPC_URL (comma-separated list allowed), VITE_TOKEN_SYMBOL.
 //
-// "mainnet" is deliberately NOT usable yet: its EVM chain id, EVM RPC and contract address are not known (TODO below), so
-// choosing it fails loudly with the list of missing values instead of silently pointing at the testnet.
+// "mainnet" has its chain id and RPC (checked 18 Dec 2026) but no PotKit address yet (TODO below). An entry whose chain id or
+// RPC is missing still fails loudly with the list of what is missing instead of silently pointing at the testnet.
 
 export const DEFAULT_NETWORK = "testnet";
 
@@ -24,6 +24,8 @@ export const NETWORKS = {
     nodeWs: "wss://test-node-v3.portaldot.dev",
     /** shared testnet PotKit kit the helper scripts default to (the app itself reads VITE_KIT) */
     kit: "0x3c26351ad8b9dc7bb4f837c5b921879c35e20fb7",
+    /** block of the kit's deploy transaction: where the landing page starts reading its events */
+    kitBlock: 97421,
     /** What using PotKit costs here. Figures are in `token`; `basis` says where they come from. */
     costs: {
       level: "after the 9 Dec 2026 deposit cut",
@@ -38,27 +40,32 @@ export const NETWORKS = {
   },
   mainnet: {
     key: "mainnet",
-    // TODO(mainnet): confirm the name wallets should show for the EVM side of "PortaldotV3 Live" (spec 3001).
+    // Our label: the Substrate chain is called "PortaldotV3 Live" (spec 3002). TODO(mainnet): use the name Portaldot publishes for the EVM side, if it differs.
     name: "Portaldot Mainnet",
-    // TODO(mainnet): EVM chain id, not published yet.
-    chainId: null,
-    // TODO(mainnet): confirm the symbol wallets show for the gas token. The token itself is POT.
+    // Verified on 18 Dec 2026: eth_chainId answers 0x2e89c4e9, and the runtime constant Revive.ChainId is 780780777.
+    chainId: 780780777,
+    // The Substrate token is POT with 14 decimals; NativeToEthRatio is 10,000, so the EVM side shows 18 decimals like the testnet.
+    // TODO(mainnet): confirm the symbol Portaldot wants wallets to show.
     symbol: "POT",
     token: "POT",
-    // TODO(mainnet): public EVM JSON-RPC URL, not published yet (the Substrate node is wss://live-v3-node.portaldot.dev).
-    rpcUrls: [],
+    // Public EVM JSON-RPC, given by the Portaldot team and checked on 18 Dec 2026 (no backup URL is known).
+    rpcUrls: ["https://live-evm-rpc-v3.portaldot.dev"],
     nodeWs: "wss://live-v3-node.portaldot.dev",
-    // TODO(mainnet): address of the PotKit deployment, once there is one (nothing is deployed on mainnet).
+    // TODO(mainnet): address of the PotKit deployment and the block of its deploy transaction, once there is one (nothing is
+    // deployed on mainnet). Until then a mainnet build takes the address from VITE_KIT and the block from VITE_FROM_BLOCK.
     kit: "",
+    kitBlock: null,
     costs: {
-      level: "old level, until the 20% cut lands on mainnet",
-      perByte: 0.06,
-      perItem: 0.15,
-      slot: 3.9,
-      deploy: 359.12,
-      mint: 7.71,
-      basis: "Not measured on mainnet. These are the old-level figures measured on the testnet on 27 Nov 2026 (deploy 359.12, first mint 7.71); the team says the cut is coming to mainnet, after which they would be about a fifth.",
-      caption: "Old deposit level, measured on the testnet on 27 Nov 2026; not measured on mainnet. The first four-contract design cost 1,386 at the same level.",
+      // Mainnet (spec 3002) already runs the cut deposit rates, read from its runtime constants on 18 Dec 2026:
+      // DepositPerByte 0.012, DepositPerItem 0.03, DepositPerChildTrieItem 0.0015, CodeHashLockup 30%.
+      level: "the cut level, as on the testnet since 9 Dec 2026",
+      perByte: 0.012,
+      perItem: 0.03,
+      slot: 0.8, // estimate, as on the testnet
+      deploy: 72.19, // estimate: the testnet measurement of 9 Dec 2026 (mainnet's own eth_estimateGas said 73.31 on 18 Dec, the testnet's said 73.31 and 72.19 was charged)
+      mint: 1.57, // estimate: the testnet measurement
+      basis: "Estimates from the testnet measurements of 9 Dec 2026, not measured on mainnet: the mainnet runtime has the same deposit rates, and its own eth_estimateGas for the deploy answered 73.31 on 18 Dec 2026, the same as the testnet's estimate before 72.19 was charged there. The first mint was not estimated on mainnet (it needs a deployed kit).",
+      caption: "An estimate from the testnet measurement of 9 Dec 2026 (mainnet has the same deposit rates). It was 359 before the cut and 1,386 in the first four-contract design.",
     },
   },
 };
@@ -66,11 +73,11 @@ export const NETWORKS = {
 const clean = (v) => String(v ?? "").trim();
 
 /** Picks the network entry named by VITE_NETWORK and applies the optional single-value overrides. Throws on a bad or unfinished setup. */
-export function resolveNetwork(env = {}) {
+export function resolveNetwork(env = {}, table = NETWORKS) {
   const asked = clean(env.VITE_NETWORK).toLowerCase();
   const key = asked || DEFAULT_NETWORK;
-  const base = NETWORKS[key];
-  if (!base) throw new Error(`VITE_NETWORK must be one of ${Object.keys(NETWORKS).join(", ")}, got "${clean(env.VITE_NETWORK)}"`);
+  const base = table[key];
+  if (!base) throw new Error(`VITE_NETWORK must be one of ${Object.keys(table).join(", ")}, got "${clean(env.VITE_NETWORK)}"`);
 
   const idText = clean(env.VITE_CHAIN_ID);
   const id = idText ? Number(idText) : base.chainId;
@@ -87,6 +94,8 @@ export function resolveNetwork(env = {}) {
   const symbol = clean(env.VITE_NATIVE_SYMBOL) || base.symbol;
   return {
     key,
+    /** true for the test network: the app says "testnet", "test tokens" and "no real value" only there */
+    testnet: key === "testnet",
     id,
     name: clean(env.VITE_CHAIN_NAME) || base.name,
     symbol,
@@ -94,6 +103,7 @@ export function resolveNetwork(env = {}) {
     rpcUrls,
     nodeWs: base.nodeWs,
     kit: base.kit,
+    kitBlock: base.kitBlock,
     costs: base.costs,
   };
 }

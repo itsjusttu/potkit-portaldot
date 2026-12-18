@@ -1,6 +1,6 @@
 import { useEffect, useState, type RefObject } from "react";
 import { buildSeries, type Series } from "./series";
-import { TOKEN } from "../lib/network";
+import { IS_TESTNET, NETWORK, TOKEN } from "../lib/network";
 
 /* Figures for the landing page, read from the PotKit contract by the visitor's browser with the same read functions the app
    uses, so the two always agree. The chain code (viem and the Lens reads) is a separate chunk that is only downloaded when the
@@ -9,11 +9,14 @@ import { TOKEN } from "../lib/network";
    incrementally from the last block seen. Nothing is invented: when a read fails the previous value stays, and a figure that
    was never read is a dash or the dated snapshot documented in the README. */
 
-export const KIT = "0x3c26351ad8b9dc7bb4f837c5b921879c35e20fb7";
-export const DEPLOY_BLOCK = 97421n;
+const env = (import.meta as { env?: Record<string, string | undefined> }).env ?? {};
+/** The contract the landing page shows and reads: the network's public kit (the testnet one), else VITE_KIT; "" when there is none (a mainnet build before the deploy). */
+export const KIT = NETWORK.kit || (env.VITE_KIT ?? "").trim();
+/** Where the first event scan starts: the kit's deploy block, else VITE_FROM_BLOCK, else the start of the chain. */
+export const DEPLOY_BLOCK = BigInt(NETWORK.kit ? NETWORK.kitBlock ?? 0 : /^\d+$/.test((env.VITE_FROM_BLOCK ?? "").trim()) ? (env.VITE_FROM_BLOCK ?? "").trim() : 0);
 export const POLL_MS = 15_000;
 /** Documented in the README, DEVLOG and the DoraHacks text: state-changing transactions on the kit, counted from its event logs (block 328567). */
-export const SNAPSHOT = { txs: 34, date: "2026-11-05" } as const;
+export const SNAPSHOT = IS_TESTNET ? ({ txs: 34, date: "2026-11-05" } as const) : null;
 
 export type LiveReceipt = { id: number; note: string; kind: string; face: string; due: number; status: string; shares: string };
 export type Live = {
@@ -43,6 +46,7 @@ export function useLive(ref: RefObject<HTMLElement | null>): Live {
       if (busy || dead) return;
       busy = true; lastRun = Date.now();
       try {
+        if (!KIT) { setLive((l) => ({ ...l, phase: "done" })); return; } // no contract on this network yet: nothing to read, nothing invented
         if (!chain || !fmtShares) {
           const [c, s] = await Promise.all([import("../lib/chain"), import("../lib/shares")]);
           chain = c; fmtShares = s.fmtShares;
