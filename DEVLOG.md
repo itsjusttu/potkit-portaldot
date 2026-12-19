@@ -463,6 +463,16 @@ So the deploy costs 19.84 (v2.1: 72.19), one invoice holds 2.31 while it is open
 
 **Mainnet (read only, 18 Dec).** Same deposit rates and existential deposit as the testnet; runtime spec 3002, the testnet is on 3003. `eth_estimateGas` for the deploy: 20.15. Nothing has been sent to mainnet.
 
+## PotKit D on mainnet (19 Dec 2026)
+
+Deployed from the app (mainnet build of `potkit-d`, `b30afb6`) with **Issue → Deploy**, signed by the author. Before signing: the build's runtime hash matched the testnet contract; the button's request, captured with a stub wallet that signs nothing, carried the same 1,112 bytes as the testnet deploy; gas limit 4,836,342,020,465,805 at 5,000 wei (maximum 24.18 POT).
+
+- Contract `0x3c26351Ad8b9DC7Bb4F837c5B921879C35e20fb7`, block 1575254, tx `0x38a7dfda230fdfa0f6a0f7b66854ff3f80f77c3b43a6eeacc5322294efedbc6a`, chain 780780777, runtime spec 3002.
+- Cost 19.84060315765187 POT: `CodeUploadDepositReserve` 13.992, `StorageDepositReserve` 5.7276, fee 0.121. Gas used and total are identical to the testnet deploy. Balance 27 → 7.15939684234813.
+- Read back: deployed code equals the build (1,096 bytes), contract balance 0, invoice count 0.
+- The address equals the v1 testnet kit's (same wallet, nonce 0 on each chain).
+- Not yet done: no invoice on mainnet, so the per-invoice costs there are unmeasured. The hosted app and website were not redeployed.
+
 ## How the work is checked
 
 - `npm test` compiles the contracts and runs the suite in `test/` (contract behaviour on a local Ganache chain, faucet logic, network switching, transaction errors, settle and trade input checks, receipt history, dashboard figures).

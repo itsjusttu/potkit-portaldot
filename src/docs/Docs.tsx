@@ -28,7 +28,7 @@ const CostTable = () => {
     [<b>Per byte of contract code</b>, `${num2(t.costs.perByte)} ${t.token}`, `${num2(m.costs.perByte)} ${m.token}`],
     [<b>Per storage item</b>, `${num2(t.costs.perItem)} ${t.token}`, `${num2(m.costs.perItem)} ${m.token}`],
     [<b>One new storage slot</b>, `${num2(t.costs.slot)} ${t.token} (measured)`, `${num2(m.costs.slot)} ${m.token} (same rates, measured on the testnet)`],
-    [<b>Deploy PotKit ({num2(t.costs.bytes)} bytes)</b>, `${num2(t.costs.deploy)} ${t.token} (measured)`, `about ${num2(m.costs.deploy)} ${m.token} (estimate; not deployed on mainnet)`],
+    [<b>Deploy PotKit ({num2(t.costs.bytes)} bytes)</b>, `${num2(t.costs.deploy)} ${t.token} (measured)`, `${num2(m.costs.deploy)} ${m.token} (measured)`],
     [<b>Create one invoice</b>, `${num2(t.costs.invoice)} ${t.token} (measured)`, `about ${num2(m.costs.invoice)} ${m.token} (measured on the testnet)`],
   ]} />;
 };
@@ -219,13 +219,14 @@ const DOCS: Record<string, Doc> = {
         <Table head={["Version", "What it is", "Status"]} rows={[
           [<b>v1</b>, "The hackathon build: receipt NFT, share tokens, vault, settlement and market", "On the testnet since 19 Oct 2026; the live app's judge link"],
           [<b>v2 / v2.1</b>, "Fixes: exact settlement, depositor-only redeem, claim-for with a 30-day grace period", "Tested on the testnet"],
-          [<b>D</b>, "The minimal contract for mainnet, described here", "Tested on the testnet 18 Dec 2026; see the addresses below"],
+          [<b>D</b>, "The minimal contract for mainnet, described here", "On mainnet since 19 Dec 2026, after a full cycle on the testnet"],
         ]} />
         <p><b>Removed since v2.1,</b> because every byte of code is a permanent deposit: the receipt NFT, the ERC-20 share tokens and transfers between wallets, minter permissions, view functions, error messages, claiming for someone else, and credit for failed payments. Anyone can now create an invoice, and shares are whole numbers.</p>
         <Table head={["Network", "PotKit D contract"]} rows={[
           [NETWORKS.testnet.name, <C>{NETWORKS.testnet.kit}</C>],
           [NETWORKS.mainnet.name, NETWORKS.mainnet.kit ? <C>{NETWORKS.mainnet.kit}</C> : "Not deployed yet"],
         ]} />
+        <p>The mainnet address is the same as that of the v1 testnet kit, because each was the deploying wallet's first transaction on its chain. They are different contracts on different chains.</p>
       </> },
     ],
   },

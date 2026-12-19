@@ -11,7 +11,7 @@ import hero1600 from "../assets/hero/hero-1600.webp";
    scroll reveal and the pill that the navigation turns into after the first scroll. */
 
 export const REPO = "https://github.com/itsjusttu/potkit-portaldot";
-/** README section with the on-chain evidence: the testnet runs, or the network table on mainnet (no mainnet runs yet) */
+/** README section with the on-chain evidence: the testnet runs, or the network table and deploy record on mainnet */
 export const EVIDENCE = REPO + (IS_TESTNET ? "#testnet-evidence" : "#networks");
 export const RPC = NETWORK.rpcUrls[0]!; // VITE_RPC_URL, default the public V3 testnet RPC
 export const shortAddr = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;

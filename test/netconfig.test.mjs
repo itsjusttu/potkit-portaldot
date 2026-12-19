@@ -17,12 +17,12 @@ test("no variables: the testnet, with the values the app has always used", () =>
   assert.equal(resolveNetwork({ VITE_NETWORK: " ", VITE_CHAIN_ID: "", VITE_RPC_URL: "  " }).id, 420420777);
 });
 
-test("mainnet: the chain id and RPC checked on 18 Dec 2026, POT, the live node; the PotKit address is still a TODO", () => {
+test("mainnet: the chain id and RPC checked on 18 Dec 2026, POT, the live node, the deployed PotKit", () => {
   const n = resolveNetwork({ VITE_NETWORK: "mainnet" });
   assert.deepEqual([n.key, n.testnet, n.id, n.token, n.symbol, n.name], ["mainnet", false, 780780777, "POT", "POT", "Portaldot Mainnet"]);
   assert.deepEqual(n.rpcUrls, ["https://live-evm-rpc-v3.portaldot.dev"]);
   assert.equal(n.nodeWs, "wss://live-v3-node.portaldot.dev");
-  assert.equal(n.kit, "", "nothing is deployed on mainnet yet");
+  assert.deepEqual([n.kit, n.kitBlock], ["0x3c26351Ad8b9DC7Bb4F837c5B921879C35e20fb7", 1575254]); // deployed 19 Dec 2026
   assert.equal(resolveNetwork({}).testnet, true);
   // the name is case-insensitive and does not fall back to the testnet
   assert.equal(resolveNetwork({ VITE_NETWORK: " Mainnet " }).id, 780780777);
@@ -46,18 +46,19 @@ test("single-value overrides apply on top of the chosen entry; bad values are re
   assert.throws(() => resolveNetwork({ VITE_NETWORK: "stagenet" }), /VITE_NETWORK/);
 });
 
-test("cost figures: both networks run the cut deposit rates; testnet measured, mainnet deploy labelled an estimate", () => {
+test("cost figures: both networks run the cut deposit rates; both deploys measured, the source of each figure stated", () => {
   const t = NETWORKS.testnet.costs, m = NETWORKS.mainnet.costs;
   assert.deepEqual([t.perByte, t.perItem, m.perByte, m.perItem], [0.012, 0.03, 0.012, 0.03]); // mainnet runtime constants read 18 Dec 2026
   assert.equal(t.deploy, 19.84); // measured, block 952358
-  assert.equal(m.deploy, 20.15); // mainnet eth_estimateGas, 18 Dec 2026
+  assert.equal(m.deploy, 19.84); // measured, mainnet block 1575254
   assert.equal(m.invoice, t.invoice);
   // the size shown on the site is the size of the contract in the repository
   const art = JSON.parse(readFileSync(path.join(root, "src/generated/artifacts.json"), "utf8"));
   assert.equal(t.bytes, (art.PotKitRuntime.length - 2) / 2);
   assert.equal(m.bytes, t.bytes);
   for (const s of [t.basis, t.caption]) assert.match(s, /measured/i);
-  for (const s of [m.basis, m.caption]) assert.match(s, /estimate/i);
+  for (const s of [m.basis, m.caption]) assert.match(s, /measured on mainnet/i);
+  assert.match(m.basis, /invoice figures were measured on the testnet/); // not measured on mainnet
   for (const c of [t, m]) assert.ok(c.level && c.basis && c.caption);
 });
 

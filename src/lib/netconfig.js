@@ -5,7 +5,7 @@
 // older single-value overrides still work on top of the chosen entry: VITE_CHAIN_ID, VITE_CHAIN_NAME, VITE_NATIVE_SYMBOL,
 // VITE_RPC_URL (comma-separated list allowed), VITE_TOKEN_SYMBOL.
 //
-// "mainnet" has its chain id and RPC (checked 18 Dec 2026) but no PotKit address yet (TODO below). An entry whose chain id or
+// "mainnet" has its chain id and RPC (checked 18 Dec 2026) and the PotKit deployed there on 19 Dec 2026. An entry whose chain id or
 // RPC is missing still fails loudly with the list of what is missing instead of silently pointing at the testnet.
 
 export const DEFAULT_NETWORK = "testnet";
@@ -54,11 +54,12 @@ export const NETWORKS = {
     // Public EVM JSON-RPC, given by the Portaldot team and checked on 18 Dec 2026 (no backup URL is known).
     rpcUrls: ["https://live-evm-rpc-v3.portaldot.dev"],
     nodeWs: "wss://live-v3-node.portaldot.dev",
-    // TODO(mainnet): address of the PotKit deployment and the block of its deploy transaction, once there is one (nothing is
-    // deployed on mainnet). Until then a mainnet build takes the address from VITE_KIT and the block from VITE_FROM_BLOCK.
-    kit: "",
-    kitBlock: null,
-    issuer: "",
+    // PotKit D, deployed 19 Dec 2026 (tx 0x38a7dfda230fdfa0f6a0f7b66854ff3f80f77c3b43a6eeacc5322294efedbc6a). The landing page reads this; the app
+    // itself takes VITE_KIT and VITE_FROM_BLOCK. The address equals the v1 testnet kit's (same wallet, first transaction on
+    // each chain): another chain, another contract.
+    kit: "0x3c26351Ad8b9DC7Bb4F837c5B921879C35e20fb7",
+    kitBlock: 1575254,
+    issuer: "0xd1affc3b88e23bcbff209b36267744f8e2035bfb",
     costs: {
       // Mainnet (spec 3002) already runs the cut deposit rates, read from its runtime constants on 18 Dec 2026:
       // DepositPerByte 0.012, DepositPerItem 0.03, DepositPerChildTrieItem 0.0015, CodeHashLockup 30%.
@@ -67,10 +68,10 @@ export const NETWORKS = {
       perItem: 0.03,
       slot: 0.7695, // as measured on the testnet
       bytes: 1096,
-      deploy: 20.15, // estimate: mainnet's own eth_estimateGas, 18 Dec 2026
+      deploy: 19.84, // measured: block 1575254, 19.72 deposit + 0.12 fee
       invoice: 2.34, // as measured on the testnet
-      basis: "Not measured on mainnet: the deploy figure is an estimate (mainnet's own eth_estimateGas, 18 Dec 2026); the slot and invoice figures were measured on the testnet, which has the same deposit rates.",
-      caption: "An estimate (eth_estimateGas, 18 Dec 2026). PotKit's minimal contract is not deployed on mainnet yet.",
+      basis: "The deploy was measured on mainnet on 19 Dec 2026 (block 1575254: 19.72 deposit and 0.12 fee). The slot and invoice figures were measured on the testnet, which has the same deposit rates.",
+      caption: "Measured on mainnet on 19 Dec 2026, deposit and fee. The previous contract cost 72.19 to deploy on the testnet.",
     },
   },
 };

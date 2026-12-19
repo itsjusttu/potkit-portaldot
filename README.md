@@ -11,7 +11,7 @@ PotKit records an unpaid invoice on-chain with a face value, an optional due dat
 | | |
 |---|---|
 | Testnet contract (D) | `0xE0b17AcE5FF16565C30e08d41667c528478F322A` (chain 420420777, block 952358) |
-| Mainnet contract | **TODO**: nothing is deployed on mainnet |
+| **Mainnet contract (D)** | `0x3c26351Ad8b9DC7Bb4F837c5B921879C35e20fb7` (chain 780780777, block 1575254); see [Mainnet deployment](#mainnet-deployment-19-dec-2026) |
 | Audit | **Unaudited.** No one other than the author has reviewed the contract, and it cannot be changed after deployment |
 | Limits | Issuer-provided information is not verified. Payment is not guaranteed |
 
@@ -20,7 +20,7 @@ PotKit records an unpaid invoice on-chain with a face value, an optional due dat
 |---|---|---|
 | v1 | The hackathon build: receipt NFT, ERC-20 shares, vault, settlement and market in one contract (3,910 bytes) | Testnet `0x3c26351ad8b9dc7bb4f837c5b921879c35e20fb7`, deployed 19 Oct 2026, behind the live app ([judge link](https://app.potkit.pro/?kit=0x3c26351ad8b9dc7bb4f837c5b921879c35e20fb7)) |
 | v2 / v2.1 | Fixes: exact settlement, depositor-only redeem, `claimFor`, credit and `withdraw`, a 30-day grace period (4,381 bytes) | Tested on the testnet, 26 Nov to 9 Dec 2026. Source on branch `v2-fixes` |
-| **D** | The minimal contract for mainnet (1,096 bytes) | Deployed and run through one full cycle on the testnet, 18 Dec 2026. Not on mainnet |
+| **D** | The minimal contract for mainnet (1,096 bytes) | Run through one full cycle on the testnet, 18 Dec 2026. **On mainnet since 19 Dec 2026** |
 
 ## How it works
 1. **Issue (create and lock):** any wallet calls `issue(units, face, due, kind, note)`. One transaction records the invoice and gives the caller all of its shares. The terms cannot be changed. The note and kind are kept only in the transaction's event log.
@@ -97,7 +97,7 @@ The 2.31 of an invoice is three storage slots: two for the record (1.54, returne
 
 The deploy figure is for code the chain has not stored yet. Deploying the same code again costs less: the testnet's estimate after this deploy was 5.94 tPOT.
 
-**Mainnet** has the same deposit rates (0.012 per byte, 0.03 per item). Nothing has been deployed or measured there: mainnet's own `eth_estimateGas` for the deploy gave **20.15 POT** on 18 Dec 2026.
+**Mainnet** has the same deposit rates (0.012 per byte, 0.03 per item). The deploy there cost **19.84 POT** (19 Dec 2026), the same as on the testnet; the other actions have not been measured on mainnet.
 
 **Wallet fee display.** On Portaldot the gas estimate includes the storage deposit, so the gas *limit* is worth real money. For every write the app sets the limit to the estimate + 20% (less if that would exceed your balance, never below the estimate) and passes the chain's gas price with a zero tip.
 
@@ -157,7 +157,7 @@ The network is read from **one table**, `src/lib/netconfig.js`, by the app, `api
 | Runtime spec (18 Dec 2026) | 3003 | 3002 |
 | Token | tPOT (wallets: tPOTv3) | POT (wallet symbol to be confirmed) |
 | Storage deposit | 0.012 per byte, 0.03 per item | the same |
-| PotKit address | `0xE0b17AcE5FF16565C30e08d41667c528478F322A` (D) | **TODO** |
+| PotKit address | `0xE0b17AcE5FF16565C30e08d41667c528478F322A` (D) | `0x3c26351Ad8b9DC7Bb4F837c5B921879C35e20fb7` (D) |
 
 The app reads the contract from `VITE_KIT` (or `?kit=0x…` in the address), and the landing page from the network table's `kit`, else `VITE_KIT`. An entry that lacks its chain id or RPC makes the app and the functions stop with a message naming what is missing. Testnet wording ("test tokens", "no real value") is shown only on the testnet; on mainnet the app says that the software is unaudited and the funds are real.
 
@@ -171,8 +171,20 @@ The app reads the contract from `VITE_KIT` (or `?kit=0x…` in the address), and
 | `eth_getLogs` range | No limit seen over the whole chain; every answer was empty (no contract events then), so a limit on the number of results could not be tested |
 | Deploy estimate (D) | `eth_estimateGas`: 20.15 POT. Nothing was signed or sent |
 
-### Mainnet checklist
-To deploy: build or run with `VITE_NETWORK=mainnet`, use **Issue → Deploy** (one transaction, signed in the wallet), then set `VITE_KIT` and `VITE_FROM_BLOCK` (the deploy block) and fill `kit`, `kitBlock` and `issuer` of the `mainnet` entry in `src/lib/netconfig.js`. The deploying account needs its mapped gas account funded; about 24 POT covers the deploy and one demo invoice. Still open: the symbol wallets should show for POT, an explorer that resolves EVM transaction hashes, how to map an account on mainnet, and whether the node console works with the live node for block links.
+### Mainnet deployment, 19 Dec 2026
+| What | Value |
+|---|---|
+| Contract | `0x3c26351Ad8b9DC7Bb4F837c5B921879C35e20fb7` |
+| Transaction | `0x38a7dfda230fdfa0f6a0f7b66854ff3f80f77c3b43a6eeacc5322294efedbc6a` |
+| Block and time | 1575254, 2026-12-19 05:18:36 UTC |
+| Cost | 19.84 POT: 13.992 code deposit + 5.7276 contract deposit + 0.121 fee. The wallet went from 27 to 7.16 POT |
+| Code | 1,096 bytes, keccak-256 `0xc0684968515f8ebee9261d5e32a9f841638af2443c053066d0a356bc11127993`: equal to the build in this repository and to the testnet contract |
+
+The deploy transaction's data equals the testnet deploy's, byte for byte. It was signed in a browser wallet from the app's **Issue → Deploy** button. No invoice has been created on mainnet yet.
+
+The address is the same as that of the **v1 testnet kit**, because each was the deploying wallet's first transaction on its chain. They are different contracts on different chains: always check the chain ID.
+
+**Running a mainnet build:** set `VITE_NETWORK=mainnet`, `VITE_KIT=0x3c26351Ad8b9DC7Bb4F837c5B921879C35e20fb7` and `VITE_FROM_BLOCK=1575254`. Without `VITE_KIT` the app offers **Issue → Deploy**, which would pay for another contract. Still open: the symbol wallets should show for POT, an explorer that resolves EVM transaction hashes, how to map an account on mainnet, and whether the node console works with the live node for block links.
 
 ## Testnet evidence
 ### PotKit D, 18 Dec 2026
