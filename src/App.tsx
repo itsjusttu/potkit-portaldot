@@ -9,6 +9,7 @@ import { useWalletStatus } from "./hooks/useWalletStatus";
 import { useTx } from "./hooks/useTx";
 import { Addr, Drawer, Empty, GasTip, Ico, Toasts, toast } from "./AppUi";
 import { FaucetButton } from "./Faucet";
+import { FundWithIBridge } from "./IBridge";
 import { Support } from "./Support";
 import {
   addr, CONSOLE, explain, fmt, GUIDE, KINDS, kitAddrs, loadBalances, loadClaimables, loadEvents,
@@ -18,7 +19,7 @@ import { fmtShares } from "./lib/shares";
 import { issuedSupply, TABS, type Ctx, type Log, type Tab } from "./tabs/ctx";
 import { SettleBadge, Term } from "./tabs/shared";
 import { QuickVerify } from "./tabs/QuickVerify";
-import { NETWORK, TOKEN } from "./lib/network";
+import { IS_TESTNET, NETWORK, TOKEN } from "./lib/network";
 const Dashboard = lazy(() => import("./tabs/Dashboard").then((m) => ({ default: m.Dashboard })));
 const Issue = lazy(() => import("./tabs/Issue").then((m) => ({ default: m.Issue })));
 const Trade = lazy(() => import("./tabs/Trade").then((m) => ({ default: m.Trade })));
@@ -404,8 +405,8 @@ export function App() {
           <>
             {account && needGas && (
               <div className="nogas" role="alert">
-                <div><b>Not enough gas for that transaction.</b> <span className="muted small">Gas is paid in {portaldot.nativeCurrency.symbol} by your mapped account.</span></div>
-                <FaucetButton account={account} compact onFunded={() => { setNeedGas(false); void refresh(); }} />
+                <div><b>Not enough gas for that transaction.</b> <span className="muted small">Gas is paid in {portaldot.nativeCurrency.symbol} {IS_TESTNET ? "by your mapped account." : "from the Portaldot account behind your wallet."}</span></div>
+                {IS_TESTNET ? <FaucetButton account={account} compact onFunded={() => { setNeedGas(false); void refresh(); }} /> : <FundWithIBridge account={account} />}
                 <button className="t-x" aria-label="Dismiss" onClick={() => setNeedGas(false)}><Ico n="x" /></button>
               </div>
             )}

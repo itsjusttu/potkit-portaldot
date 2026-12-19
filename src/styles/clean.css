@@ -263,6 +263,8 @@ html[data-route="app"] .wm2-row.off, html[data-route="app"] .wm2-row.off .wm2-na
 /* Fund with iBridge (Profile and the gas tip), mainnet only */
 html[data-route="app"] .shell .ibridge { display: grid; gap: .5rem; min-width: 0; justify-items: start; font-size: .82rem; line-height: 1.55; }
 html[data-route="app"] .shell .tip .ibridge { margin-bottom: .9rem; max-width: 40rem; }
+html[data-route="app"] .shell .nogas .ibridge { max-width: 40rem; }
+html[data-route="app"] .shell .nv-steps li > .ibridge { flex: 1 1 100%; margin: .2rem 0 .4rem; }
 html[data-route="app"] .shell .ibridge p { margin: 0; color: inherit; }
 html[data-route="app"] .shell .ibridge-a { display: flex; align-items: center; gap: .6rem; justify-self: stretch; min-width: 0; padding: .5rem .6rem; border: 1px solid var(--bk-line); border-radius: var(--bk-radius); }
 html[data-route="app"] .shell .ibridge-a code { flex: 1; min-width: 0; overflow-wrap: anywhere; font: 500 .74rem var(--bk-mono); }

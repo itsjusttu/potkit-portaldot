@@ -116,6 +116,11 @@ test("the iBridge receive address is the H160 plus 12 × 0xEE as SS58 with prefi
   assert.equal(C.mappedAddress(h160.toLowerCase()), expected);
 });
 
+test("an out-of-gas wallet error opens the funding warning", async () => {
+  const { isNoGas } = await vite.ssrLoadModule("/src/lib/txerrors.ts");
+  assert.equal(isNoGas(C.explain(new Error("insufficient funds for gas * price + value"))), true);
+});
+
 test("another contract or an empty address is refused as not this PotKit", async () => {
   await assert.rejects(C.loadRows(bob), (e) => C.isNoCode(e));
 });

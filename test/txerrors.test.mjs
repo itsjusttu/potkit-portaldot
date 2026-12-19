@@ -4,7 +4,13 @@ import { readFileSync } from "node:fs";
 import { transformSync } from "esbuild";
 
 const code = transformSync(readFileSync(new URL("../src/lib/txerrors.ts", import.meta.url), "utf8"), { loader: "ts", format: "esm" }).code;
-const { isUserRejected } = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
+const { isNoGas, isUserRejected } = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
+
+test("isNoGas: the message for both networks' gas symbols, and nothing else", () => {
+  assert.equal(isNoGas("Not enough POT for gas. Fund the mapped account"), true);
+  assert.equal(isNoGas("Not enough tPOTv3 for gas. Fund the mapped account"), true);
+  assert.equal(isNoGas("Rejected in wallet."), false);
+});
 
 test("isUserRejected: EIP-1193 code, viem error name, wording, and nested cause", () => {
   assert.equal(isUserRejected({ code: 4001 }), true);

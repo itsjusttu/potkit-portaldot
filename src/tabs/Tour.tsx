@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Ico } from "../AppUi";
 import { FaucetButton } from "../Faucet";
+import { FundWithIBridge } from "../IBridge";
 import type { Ctx, Tab } from "./ctx";
 import { IS_TESTNET, NETWORK, TOKEN } from "../lib/network";
 
@@ -20,7 +21,7 @@ export function lifecycleSteps(c: Ctx): Step[] {
   const firstOpen = c.rows.find((r) => same(r.depositor, me) && !r.redeemed && !r.settle.settled);
   return [
     { t: "Connect a wallet", d: "Any EVM browser wallet. Explore and Verify work without one.", done: Boolean(me), go: me ? undefined : ["Connect", "dashboard"] },
-    { t: IS_TESTNET ? "Get testnet gas" : `Get ${TOKEN} for gas`, d: IS_TESTNET ? `${TOKEN} pays for gas and purchases and has no real value. The PotKit faucet is closed; the Portaldot team hands out test tokens (Discord).` : `${TOKEN} pays for gas and purchases and has real value. There is no faucet on mainnet: send ${TOKEN} to your mapped account.`, done: (c.native ?? 0n) > 0n, extra: me && !((c.native ?? 0n) > 0n) ? <FaucetButton account={me} compact onFunded={() => void c.refresh()} /> : undefined },
+    { t: IS_TESTNET ? "Get testnet gas" : `Get ${TOKEN} for gas`, d: IS_TESTNET ? `${TOKEN} pays for gas and purchases and has no real value. The PotKit faucet is closed; the Portaldot team hands out test tokens (Discord).` : `${TOKEN} pays for gas and purchases and has real value. There is no faucet on mainnet: bridge ${TOKEN} to your wallet's Portaldot address with iBridge.`, done: (c.native ?? 0n) > 0n, extra: me && !((c.native ?? 0n) > 0n) ? (IS_TESTNET ? <FaucetButton account={me} compact onFunded={() => void c.refresh()} /> : <FundWithIBridge account={me} />) : undefined },
     { t: "Create an invoice", d: "Any wallet can. You set the face value, due date and share count in one transaction, and the shares are yours.", done: issued, go: ["Issue", "issue"] },
     { t: "List shares for sale", d: `Offer some shares at a discount to raise ${TOKEN} now.`, done: listed, go: ["Sell", "trade", firstOpen ? { sell: String(firstOpen.id) } : {}] },
     { t: "Buy shares", d: "Use a second wallet to buy from a listing (you cannot buy your own).", done: bought, go: ["Trade", "trade"] },

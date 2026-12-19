@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { onTx, explain } from "../lib/chain";
-import { isUserRejected } from "../lib/txerrors";
+import { isNoGas, isUserRejected } from "../lib/txerrors";
 import { toast } from "../AppUi";
 
 /** idle → signing (wallet prompt) → pending (hash broadcast, waiting for a block) → success | error → idle */
@@ -41,7 +41,7 @@ export function useTx(refresh: () => Promise<void>) {
       else {
         next = "error";
         const d = explain(e);
-        if (/Not enough S+ for gas/i.test(d)) setNeedGas(true); // chain.ts explain(): "Not enough <native symbol> for gas…"
+        if (isNoGas(d)) setNeedGas(true);
         toast({ kind: "err", title: "Action failed", detail: d });
       }
     } finally {
