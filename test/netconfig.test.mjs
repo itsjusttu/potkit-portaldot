@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { blockLink, DEFAULT_NETWORK, NETWORKS, resolveNetwork } from "../src/lib/netconfig.js";
+import { blockLink, buildKit, DEFAULT_NETWORK, NETWORKS, resolveNetwork } from "../src/lib/netconfig.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -28,6 +28,20 @@ test("mainnet: the chain id and RPC checked on 18 Dec 2026, POT, the live node, 
   assert.equal(resolveNetwork({ VITE_NETWORK: " Mainnet " }).id, 780780777);
   // single values still override it
   assert.equal(resolveNetwork({ VITE_NETWORK: "mainnet", VITE_RPC_URL: "https://rpc2.invalid" }).rpcUrls[0], "https://rpc2.invalid");
+});
+
+test("a mainnet build without VITE_KIT uses the recorded contract, so it cannot offer a second deploy", () => {
+  const main = resolveNetwork({ VITE_NETWORK: "mainnet" }), testnet = resolveNetwork({});
+  const other = "0x1111111111111111111111111111111111111111";
+  for (const env of [{}, { VITE_KIT: "" }, { VITE_KIT: "   " }, { VITE_KIT: "0x3c26" }, { VITE_KIT: "not an address" }]) assert.equal(buildKit(main, env), NETWORKS.mainnet.kit, JSON.stringify(env));
+  // an address that was set on purpose still wins, under the current or an older name
+  assert.equal(buildKit(main, { VITE_KIT: other }), other);
+  assert.equal(buildKit(main, { VITE_VAULT: other }), other);
+  // the testnet is unchanged: no address set means "deploy your own"
+  assert.equal(buildKit(testnet, {}), "");
+  assert.equal(buildKit(testnet, { VITE_KIT: other }), other);
+  // a mainnet entry without a deployment has nothing to fall back to
+  assert.equal(buildKit({ key: "mainnet", kit: "" }, {}), "");
 });
 
 test("an entry with a missing chain id or RPC is refused with a message that names what is missing", () => {

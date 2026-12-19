@@ -2,8 +2,12 @@
 // PotKit is ONE contract (receipts + vault + settlement + market). Set VITE_KIT in .env after you deploy
 // (see .env.example). For older .env files, VITE_VAULT / VITE_RECEIPT / VITE_MARKET are accepted too and may
 // all hold the same address; VITE_USD is no longer used (payments are native tPOT).
+// A mainnet build without one uses the recorded deployment (buildKit), so it never offers to deploy another.
+import { buildKit } from "./lib/netconfig.js";
+import { NETWORK } from "./lib/network";
+
 const env = import.meta.env as Record<string, string | undefined>;
-const kit = [env.VITE_KIT, env.VITE_VAULT, env.VITE_RECEIPT, env.VITE_MARKET].map((v) => (v ?? "").trim()).find(Boolean) ?? "";
+const kit = buildKit(NETWORK, env);
 export const DEFAULTS = {
   kit,
   receipt: kit,

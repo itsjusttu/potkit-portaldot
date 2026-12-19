@@ -19,7 +19,7 @@ PotKit records an unpaid invoice on-chain with a face value, an optional due dat
 | Version | What it is | Status |
 |---|---|---|
 | v1 | The hackathon build: receipt NFT, ERC-20 shares, vault, settlement and market in one contract (3,910 bytes) | Testnet `0x3c26351ad8b9dc7bb4f837c5b921879c35e20fb7`, deployed 19 Oct 2026, behind the live app ([judge link](https://app.potkit.pro/?kit=0x3c26351ad8b9dc7bb4f837c5b921879c35e20fb7)) |
-| v2 / v2.1 | Fixes: exact settlement, depositor-only redeem, `claimFor`, credit and `withdraw`, a 30-day grace period (4,381 bytes) | Tested on the testnet, 26 Nov to 9 Dec 2026. Source on branch `v2-fixes` |
+| v2 / v2.1 | Fixes: exact settlement, depositor-only redeem, `claimFor`, credit and `withdraw`, a 30-day grace period (4,381 bytes) | Tested on the testnet, 26 Nov to 9 Dec 2026. Source at commit `5f71f33` |
 | **D** | The minimal contract for mainnet (1,096 bytes) | Run through one full cycle on the testnet, 18 Dec 2026. **On mainnet since 19 Dec 2026** |
 
 ## How it works
@@ -159,7 +159,7 @@ The network is read from **one table**, `src/lib/netconfig.js`, by the app, `api
 | Storage deposit | 0.012 per byte, 0.03 per item | the same |
 | PotKit address | `0xE0b17AcE5FF16565C30e08d41667c528478F322A` (D) | `0x3c26351Ad8b9DC7Bb4F837c5B921879C35e20fb7` (D) |
 
-The app reads the contract from `VITE_KIT` (or `?kit=0x…` in the address), and the landing page from the network table's `kit`, else `VITE_KIT`. An entry that lacks its chain id or RPC makes the app and the functions stop with a message naming what is missing. Testnet wording ("test tokens", "no real value") is shown only on the testnet; on mainnet the app says that the software is unaudited and the funds are real.
+The app reads the contract from `?kit=0x…` in the address, else `VITE_KIT`, else (mainnet only) the network table's `kit`. The landing page reads the table's `kit`, else `VITE_KIT`. An entry that lacks its chain id or RPC makes the app and the functions stop with a message naming what is missing. Testnet wording ("test tokens", "no real value") is shown only on the testnet; on mainnet the app says that the software is unaudited and the funds are real.
 
 ### Checked on the mainnet RPC (read-only, 18 Dec 2026)
 | What | Result |
@@ -184,7 +184,7 @@ The deploy transaction's data equals the testnet deploy's, byte for byte. It was
 
 The address is the same as that of the **v1 testnet kit**, because each was the deploying wallet's first transaction on its chain. They are different contracts on different chains: always check the chain ID.
 
-**Running a mainnet build:** set `VITE_NETWORK=mainnet`, `VITE_KIT=0x3c26351Ad8b9DC7Bb4F837c5B921879C35e20fb7` and `VITE_FROM_BLOCK=1575254`. Without `VITE_KIT` the app offers **Issue → Deploy**, which would pay for another contract. Still open: the symbol wallets should show for POT, an explorer that resolves EVM transaction hashes, how to map an account on mainnet, and whether the node console works with the live node for block links.
+**Running a mainnet build:** set `VITE_NETWORK=mainnet`, `VITE_KIT=0x3c26351Ad8b9DC7Bb4F837c5B921879C35e20fb7` and `VITE_FROM_BLOCK=1575254`. Without `VITE_KIT` a mainnet build uses the recorded address above, so it never offers **Issue → Deploy** and cannot pay for a second contract by accident. Still open: the symbol wallets should show for POT, an explorer that resolves EVM transaction hashes, how to map an account on mainnet, and whether the node console works with the live node for block links.
 
 ## Testnet evidence
 ### PotKit D, 18 Dec 2026

@@ -7,7 +7,7 @@
  */
 import { createPublicClient, decodeAbiParameters, defineChain, encodeAbiParameters, formatUnits, getAddress, http, isAddress, keccak256, toBytes, toHex, type Address, type Hex } from "viem";
 import { PotKit } from "../src/generated/artifacts.js";
-import { resolveNetwork } from "../src/lib/netconfig.js";
+import { buildKit, resolveNetwork } from "../src/lib/netconfig.js";
 
 declare const process: { env: Record<string, string | undefined> };
 export const config = { runtime: "nodejs" };
@@ -15,7 +15,7 @@ export const config = { runtime: "nodejs" };
 const env = process.env;
 const NET = resolveNetwork(env);
 const RPC = NET.rpcUrls[0]!;
-const KIT = [env.VITE_KIT, env.VITE_VAULT, env.VITE_RECEIPT].map((v) => (v ?? "").trim()).find(Boolean) ?? "";
+const KIT = buildKit(NET, env);
 const portaldot = defineChain({ id: NET.id, name: NET.name, nativeCurrency: { name: NET.symbol, symbol: NET.symbol, decimals: 18 }, rpcUrls: { default: { http: [RPC] } } });
 const pub = createPublicClient({ chain: portaldot, transport: http(RPC, { timeout: 15_000, retryCount: 1 }) });
 

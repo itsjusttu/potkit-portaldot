@@ -57,4 +57,5 @@ export type ResolvedNetwork = {
 export const DEFAULT_NETWORK: string;
 export const NETWORKS: { testnet: NetworkEntry; mainnet: NetworkEntry } & Record<string, NetworkEntry>;
 export function resolveNetwork(env?: Record<string, string | undefined>, table?: Record<string, NetworkEntry>): ResolvedNetwork;
+export function buildKit(net: { key: string; kit: string }, env?: Record<string, string | undefined>): string;
 export function blockLink(net: { nodeWs: string }, block: bigint | number | string): string;

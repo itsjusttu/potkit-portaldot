@@ -115,5 +115,14 @@ export function resolveNetwork(env = {}, table = NETWORKS) {
   };
 }
 
+/** The contract a build uses: VITE_KIT (or one of its older names). On mainnet, when that is unset or not an address, the
+ *  recorded deployment: a mainnet build must never offer "Issue → Deploy" and pay for a second contract by accident. The
+ *  testnet has no such fallback, so a local build can still deploy its own. "" when there is none. */
+export function buildKit(net, env = {}) {
+  const set = [env.VITE_KIT, env.VITE_VAULT, env.VITE_RECEIPT, env.VITE_MARKET].map(clean).find(Boolean) ?? "";
+  if (net.key !== "mainnet" || !net.kit) return set;
+  return /^0x[0-9a-fA-F]{40}$/.test(set) ? set : net.kit;
+}
+
 /** Explorer link for a block: the node console pointed at this network's Substrate node. */
 export const blockLink = (net, block) => `https://node-console.portaldot.dev/?rpc=${encodeURIComponent(net.nodeWs)}#/explorer/query/${block}`;
