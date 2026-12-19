@@ -480,6 +480,10 @@ Deployed from the app (mainnet build of `potkit-d`, `b30afb6`) with **Issue → 
 - Checked in a browser: the app's calls name the mainnet contract on `live-evm-rpc-v3`, no Deploy button, the landing page shows chain 780780777 and block 1575254, `/api/r?id=1` answers `no_invoice`, the faucet is off.
 - `main` was fast-forwarded to `potkit-d` and both were pushed to GitHub.
 
+## First invoice on mainnet (19 Dec 2026)
+
+Created from app.potkit.pro and signed by the author: tx `0x251b5e8c4e4547c18ab0dd281d07c0a46ba75dc721da851a78f57bc7f632139d`, block 1575517. 100 shares, face 1 POT, due 18 Jan 2027, note "Demo invoice for PotKit reviewers: illustrative, not a real receivable". Cost 3.11900331780206 POT (`StorageDepositReserve` 3.078, fee 0.041); the wallet has 4.04 POT left. Read back: count 1, issuer the author's wallet, 100 shares held by the issuer, unpaid, contract balance 0. It shows on Verify, Explore, the landing page and `/api/r?id=1`.
+
 ## How the work is checked
 
 - `npm test` compiles the contracts and runs the suite in `test/` (contract behaviour on a local Ganache chain, faucet logic, network switching, transaction errors, settle and trade input checks, receipt history, dashboard figures).

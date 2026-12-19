@@ -97,7 +97,7 @@ The 2.31 of an invoice is three storage slots: two for the record (1.54, returne
 
 The deploy figure is for code the chain has not stored yet. Deploying the same code again costs less: the testnet's estimate after this deploy was 5.94 tPOT.
 
-**Mainnet** has the same deposit rates (0.012 per byte, 0.03 per item). The deploy there cost **19.84 POT** (19 Dec 2026), the same as on the testnet; the other actions have not been measured on mainnet.
+**Mainnet** has the same deposit rates (0.012 per byte, 0.03 per item). The deploy there cost **19.84 POT**, the same as on the testnet, and the first invoice **3.12 POT** (19 Dec 2026); the other actions have not been measured on mainnet.
 
 **Wallet fee display.** On Portaldot the gas estimate includes the storage deposit, so the gas *limit* is worth real money. For every write the app sets the limit to the estimate + 20% (less if that would exceed your balance, never below the estimate) and passes the chain's gas price with a zero tip.
 
@@ -180,7 +180,7 @@ The app reads the contract from `?kit=0x…` in the address, else `VITE_KIT`, el
 | Cost | 19.84 POT: 13.992 code deposit + 5.7276 contract deposit + 0.121 fee. The wallet went from 27 to 7.16 POT |
 | Code | 1,096 bytes, keccak-256 `0xc0684968515f8ebee9261d5e32a9f841638af2443c053066d0a356bc11127993`: equal to the build in this repository and to the testnet contract |
 
-The deploy transaction's data equals the testnet deploy's, byte for byte. It was signed in a browser wallet from the app's **Issue → Deploy** button. No invoice has been created on mainnet yet.
+The deploy transaction's data equals the testnet deploy's, byte for byte. It was signed in a browser wallet from the app's **Issue → Deploy** button. **Demo invoice #1** (19 Dec 2026, block 1575517, tx `0x251b5e8c4e4547c18ab0dd281d07c0a46ba75dc721da851a78f57bc7f632139d`): face value 1 POT, 100 shares, due 18 Jan 2027, issued by the author's wallet. It is illustrative, not a real receivable. [Verify it](https://app.potkit.pro/?tab=verify&id=1). Creating it cost 3.12 POT: 3.078 deposit (four storage slots, the first of them the invoice counter) and 0.041 fee.
 
 The address is the same as that of the **v1 testnet kit**, because each was the deploying wallet's first transaction on its chain. They are different contracts on different chains: always check the chain ID.
 
