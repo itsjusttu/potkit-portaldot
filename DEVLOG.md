@@ -473,6 +473,13 @@ Deployed from the app (mainnet build of `potkit-d`, `b30afb6`) with **Issue → 
 - The address equals the v1 testnet kit's (same wallet, nonce 0 on each chain).
 - Not yet done: no invoice on mainnet, so the per-invoice costs there are unmeasured. The hosted app and website were not redeployed.
 
+## Live app and website on mainnet (19 Dec 2026)
+
+- Vercel project `potkit`, production: added `VITE_NETWORK=mainnet`; `VITE_KIT` and `VITE_FROM_BLOCK` changed from the v1 testnet values (`0x3c26…0fb7`, 97421) to `0x3c26…0fb7` on mainnet and 1575254. The other variables are unchanged.
+- Deployed a clean copy of `main` (`41b2842`) with `vercel --prod`: `potkit-l2v5mb6hw`, serving potkit.pro and app.potkit.pro. The previous testnet build (`potkit-x7iz3qp2z`) remains for a rollback.
+- Checked in a browser: the app's calls name the mainnet contract on `live-evm-rpc-v3`, no Deploy button, the landing page shows chain 780780777 and block 1575254, `/api/r?id=1` answers `no_invoice`, the faucet is off.
+- `main` was fast-forwarded to `potkit-d` and both were pushed to GitHub.
+
 ## How the work is checked
 
 - `npm test` compiles the contracts and runs the suite in `test/` (contract behaviour on a local Ganache chain, faucet logic, network switching, transaction errors, settle and trade input checks, receipt history, dashboard figures).

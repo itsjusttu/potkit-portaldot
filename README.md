@@ -1,6 +1,6 @@
 # PotKit - invoice shares on Portaldot V3
 
-**Links:** [Live app](https://app.potkit.pro) · [Website](https://potkit.pro) · [Demo video](https://youtu.be/Cr7XRDwAU6g) · [X](https://x.com/potkitpro). The live app's kit and the video show the hackathon build (**v1**), not the contract described here.
+**Links:** [Live app](https://app.potkit.pro) · [Website](https://potkit.pro) · [Demo video](https://youtu.be/Cr7XRDwAU6g) · [X](https://x.com/potkitpro). Since 19 Dec 2026 the live app and website run the **mainnet** contract described here. The demo video shows the hackathon build (**v1**).
 
 **Track:** Ecosystem DApps (RWA tokenisation) · Portaldot Hacker House 2026
 
@@ -18,7 +18,7 @@ PotKit records an unpaid invoice on-chain with a face value, an optional due dat
 ## Versions
 | Version | What it is | Status |
 |---|---|---|
-| v1 | The hackathon build: receipt NFT, ERC-20 shares, vault, settlement and market in one contract (3,910 bytes) | Testnet `0x3c26351ad8b9dc7bb4f837c5b921879c35e20fb7`, deployed 19 Oct 2026, behind the live app ([judge link](https://app.potkit.pro/?kit=0x3c26351ad8b9dc7bb4f837c5b921879c35e20fb7)) |
+| v1 | The hackathon build: receipt NFT, ERC-20 shares, vault, settlement and market in one contract (3,910 bytes) | Testnet `0x3c26351ad8b9dc7bb4f837c5b921879c35e20fb7`, deployed 19 Oct 2026; behind the live app until 19 Dec 2026 |
 | v2 / v2.1 | Fixes: exact settlement, depositor-only redeem, `claimFor`, credit and `withdraw`, a 30-day grace period (4,381 bytes) | Tested on the testnet, 26 Nov to 9 Dec 2026. Source at commit `5f71f33` |
 | **D** | The minimal contract for mainnet (1,096 bytes) | Run through one full cycle on the testnet, 18 Dec 2026. **On mainnet since 19 Dec 2026** |
 
@@ -63,7 +63,7 @@ Portaldot V3 charges a **storage deposit** for every byte of deployed code, and 
 | `withdraw` / credit for failed payments | A payment to an address that refuses tPOT reverts the whole transaction |
 
 ## Try it
-None of these need test tokens; the first two need no wallet.
+None of these need test tokens; reading needs no wallet. The quickest look is the live app, [app.potkit.pro](https://app.potkit.pro), which reads the mainnet contract.
 1. **Read the testnet contract:**
    ```bash
    npm install
@@ -207,7 +207,7 @@ Contract `0xE0b17AcE5FF16565C30e08d41667c528478F322A` on chain 420420777. Its on
 After the cycle the contract held 0 wei and every record, share and listing slot read 0. Refused cases (wrong settle amount, claim before settlement, buying more than listed, cancel by a non-seller, redeem by a non-issuer or too early, buy, list or settle after settlement, a second claim) were replayed with `eth_call` at the cycle's blocks: each was refused, and valid calls at the same blocks were accepted.
 
 ### v1 recorded run, 19 Oct 2026
-The end-to-end run for the v1 kit `0x3c26351ad8b9dc7bb4f837c5b921879c35e20fb7` (3,910 bytes), the one behind the live app. Each hash was re-checked against the public RPC (status `0x1`, sent to the kit); times are block timestamps in UTC.
+The end-to-end run for the v1 kit `0x3c26351ad8b9dc7bb4f837c5b921879c35e20fb7` (3,910 bytes), the one behind the live app until 19 Dec 2026. Each hash was re-checked against the public RPC (status `0x1`, sent to the kit); times are block timestamps in UTC.
 
 | Step | Block | Time (UTC) | Transaction hash |
 |---|---:|---|---|
