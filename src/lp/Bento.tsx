@@ -9,8 +9,8 @@ import { IS_TESTNET, TOKEN } from "../lib/network";
 const W = 560, H = 230;
 const grid = Array.from({ length: 9 }, (_, i) => 12 + i * 24);
 
-function Empty({ loading }: { loading: boolean }) {
-  return <div className={`lp-chart-empty ${loading ? "lp-skel-block" : ""}`}>{loading ? "" : "The chart appears when the event scan has loaded."}</div>;
+function Empty({ loading, scanned }: { loading: boolean; scanned: boolean }) {
+  return <div className={`lp-chart-empty ${loading ? "lp-skel-block" : ""}`}>{loading ? "" : scanned ? "Nothing to chart yet: no such transaction on this contract." : "The chart appears when the event scan has loaded."}</div>;
 }
 
 function Grid() {
@@ -67,17 +67,17 @@ export function Bento({ live, idx, panels }: { live: Live; idx: number; panels: 
     // 1 · receipts
     <div key="r" className="lp-pg" data-ac="navy">
       <article className="lp-bc big"><span>Invoices created</span>{num(live.receipts, loading)}<i className="lp-cap">Transactions on the contract over time, cumulative</i>
-        {s ? <DotChart values={s.tx} on={idx === 0} label={`State-changing transactions, cumulative: ${last(s.tx)} by the last day`} /> : <Empty loading={loading} />}
+        {s ? <DotChart values={s.tx} on={idx === 0} label={`State-changing transactions, cumulative: ${last(s.tx)} by the last day`} /> : <Empty loading={loading} scanned={live.txsLive} />}
       </article>
       <article className="lp-bc"><span>State-changing transactions</span><b key={live.txs ?? "none"} className="num flash">{live.txs ?? "—"}</b><small>{live.txsLive ? "Counted from the event logs just now." : "Counted from the event logs once they are read."}</small></article>
       <article className="lp-bc"><span>Invoices by status</span>
-        <div className="lp-tiles" aria-label="Invoices by status">{live.rows.length ? live.rows.map((r) => <i key={r.id} className={`lp-tile ${tone(r.status)}`} title={`Invoice #${r.id}: ${r.status}`}><b className="num">#{r.id}</b></i>) : live.rowsRead ? <div className="lp-chart-empty">No open or settled invoices on the contract right now.</div> : <Empty loading={loading} />}</div>
+        <div className="lp-tiles" aria-label="Invoices by status">{live.rows.length ? live.rows.map((r) => <i key={r.id} className={`lp-tile ${tone(r.status)}`} title={`Invoice #${r.id}: ${r.status}`}><b className="num">#{r.id}</b></i>) : live.rowsRead ? <div className="lp-chart-empty">No open or settled invoices on the contract right now.</div> : <Empty loading={loading} scanned={live.txsLive} />}</div>
         <small>Open, settled or overdue, read from the contract now.</small></article>
     </div>,
     // 2 · market
     <div key="m" className="lp-pg" data-ac="bronze">
       <article className="lp-bc big"><span>{TOKEN} traded</span>{num(live.traded, loading)}<i className="lp-cap">Share purchases over time, cumulative {TOKEN}</i>
-        {s ? <BarsChart values={s.vol} on={idx === 1} label={`Cumulative ${TOKEN} traded: ${n2(last(s.vol))} by the last day`} /> : <Empty loading={loading} />}
+        {s ? <BarsChart values={s.vol} on={idx === 1} label={`Cumulative ${TOKEN} traded: ${n2(last(s.vol))} by the last day`} /> : <Empty loading={loading} scanned={live.txsLive} />}
       </article>
       <article className="lp-bc"><span>Open listings</span>{num(live.openListings, loading)}<small>Shares offered on the escrow market right now.</small></article>
       <article className="lp-bc"><span>Shares for sale</span>{num(live.sharesForSale, loading)}<small>Total remaining across open listings. Buyers can take any amount.</small></article>
@@ -85,7 +85,7 @@ export function Bento({ live, idx, panels }: { live: Live; idx: number; panels: 
     // 3 · settlement
     <div key="s" className="lp-pg" data-ac="green">
       <article className="lp-bc big"><span>{TOKEN} paid by debtors</span>{num(live.settledTotal, loading)}<i className="lp-cap">Debtor payments over time, cumulative {TOKEN}, all cycles</i>
-        {s ? <LineChart values={s.settled} on={idx === 2} label={`Cumulative ${TOKEN} paid by debtors: ${n2(last(s.settled))} by the last day`} /> : <Empty loading={loading} />}
+        {s ? <LineChart values={s.settled} on={idx === 2} label={`Cumulative ${TOKEN} paid by debtors: ${n2(last(s.settled))} by the last day`} /> : <Empty loading={loading} scanned={live.txsLive} />}
       </article>
       <article className="lp-bc"><span>Invoices settled now</span>{num(live.rowsRead ? settled : null, loading)}<small>Paid in full, current cycle.</small></article>
       <article className="lp-bc"><span>Past due and unpaid</span>{num(live.rowsRead ? overdue : null, loading, overdue ? "late" : "")}<small>Nothing is collected automatically: holders are paid only when the debtor pays.</small></article>
