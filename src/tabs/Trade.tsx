@@ -3,6 +3,7 @@ import { parseUnits, type Address } from "viem";
 import { buyShares, cancelListing, fmt, KINDS, listingCost, listShares, short, units, type Listing, type Row } from "../lib/chain";
 import { eventText, fmtShares, shareUnit } from "../lib/shares";
 import { FaucetButton } from "../Faucet";
+import { FundWithIBridge } from "../IBridge";
 import { Addr, Drawer, Empty, Ico, toast } from "../AppUi";
 import { daysTo, faceOfShares, faceShare, issuedSupply, type Ctx } from "./ctx";
 import { isUserRejected } from "../lib/txerrors";
@@ -10,7 +11,7 @@ import { exceedsDecimals } from "../lib/settlecheck";
 import { byIssuer, day, IssuerFilter, issuerName, pct, SettleBadge, Term, Why, txBlock, useWatch, WatchBtn } from "./shared";
 import { ReceiptThumb } from "./ReceiptThumb";
 import { issuerRecord, recordLabel } from "./insights";
-import { TOKEN } from "../lib/network";
+import { IS_TESTNET, TOKEN } from "../lib/network";
 
 type Card = { l: Listing; r: Row; price: number; face: number; discount: number; ret: number; apr: number | null; days: number; progress: number | null; state: "Open" | "Due soon" | "Overdue" | "Settled" };
 type Allocation = { item: Card; amount: bigint; cost: bigint };
@@ -237,7 +238,7 @@ export function Trade({ c }: { c: Ctx }) {
           <dl className="facts compact trade-quote-facts"><div className="you-pay"><dt>You pay</dt><dd>{quote.length ? `${displayToken(quoteCost)} ${TOKEN}` : "—"}</dd></div><div className="you-get"><dt>You receive</dt><dd>{fmtShares(quoteShares)} {shareUnit(quoteShares)}</dd></div><div><dt>Estimated payout at due</dt><dd>{quote.length ? `${displayToken(quotePayout)} ${TOKEN}` : "—"}</dd></div><div><dt>Estimated profit</dt><dd className={quotePayout >= quoteCost ? "yield-text" : "negative-text"}>{quote.length ? `${displayToken(quotePayout - quoteCost)} ${TOKEN}` : "—"}</dd></div><div><dt>Weighted APR</dt><dd className="yield-text">{quoteApr === null ? "—" : pct(quoteApr)}</dd></div></dl>
           {quote.length > 0 && <p className="trade-quote-note">{issuer ? "Only the issuer chosen in the filter." : "Includes invoices from any issuer."} Issuers in this quote: {[...new Set(quote.map((q) => issuerName(q.item.r, c.account)))].join(", ")}.</p>}
           {quote.length > 1 && <p className="trade-quote-note">This quote uses {quote.length} listings. Each fill is a separate wallet transaction; if you stop midway, earlier confirmed fills remain.</p>}
-          {c.account && c.native !== null && quote.length > 0 && quoteCost > c.usdRaw && <FaucetButton account={c.account} compact onFunded={() => void c.refresh()} />}
+          {c.account && c.native !== null && quote.length > 0 && quoteCost > c.usdRaw && (IS_TESTNET ? <FaucetButton account={c.account} compact onFunded={() => void c.refresh()} /> : <FundWithIBridge account={c.account} />)}
           <button className="btn primary block" disabled={Boolean(c.busy) || !c.market || (Boolean(c.account) && !quote.length) || (Boolean(c.account) && c.native !== null && quoteCost > c.usdRaw)} title={!c.market ? "Deploy PotKit from Issue before buying shares." : !c.account ? walletReason : c.gated ? walletReason : !quote.length ? "No affordable active listings at this spend amount." : c.native !== null && quoteCost > c.usdRaw ? `Your ${TOKEN} balance is below this quote.` : undefined} onClick={() => {
             if (!c.account) { c.connect(); return; }
             if (c.gated) { c.switchNetwork(); return; }
@@ -362,7 +363,7 @@ export function Trade({ c }: { c: Ctx }) {
                   <div><dt>Your {TOKEN}</dt><dd className="num" title={c.usdBal || undefined}>{c.native === null ? "—" : `${num(Number(c.native) / 1e18, 4)} ${TOKEN}`}</dd></div>
                 </dl>
                 {c.account && c.native !== null && buyValid && c.usdRaw < buyCost && (
-                  <FaucetButton account={c.account} compact onFunded={() => void c.refresh()} />
+                  IS_TESTNET ? <FaucetButton account={c.account} compact onFunded={() => void c.refresh()} /> : <FundWithIBridge account={c.account} />
                 )}
                 <button className="btn primary block" disabled={Boolean(c.busy) || (Boolean(c.account) && !buyValid)} title={!c.account ? walletReason : c.gated ? walletReason : !buyValid ? (buyError || "Enter a share amount to continue.") : undefined} onClick={() => { if (!c.account) { c.connect(); return; } if (c.gated) { c.switchNetwork(); return; } if (!buyValid) return; void c.run(`buy${sel.l.lid}`, async () => {
                   const h = await buyShares(c.ready(), c.market as Address, sel.l, buyAmount, sel.l.price);
