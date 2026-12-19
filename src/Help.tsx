@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { L, ext, IcoTelegram } from "./docs/Chrome";
+import { L, app, ext, IcoTelegram } from "./docs/Chrome";
 import { HELP_FAQ, HELP_LINKS } from "./docs/helpData";
 import { EVIDENCE, LpShell, REPO, RPC, shortAddr } from "./lp/Shell";
 import { KIT } from "./lp/useLive";
@@ -15,7 +15,7 @@ const STEPS: [string, string, [string, string]?][] = [
   ["Switch to Portaldot V3", `The app offers a one-click switch to ${NET.name} (chain ${NET.id}, gas token ${NET.symbol}).`],
   NET.key === "testnet"
     ? ["Get test tokens", "Test tokens come from the Portaldot team; the PotKit faucet is closed. Gas is paid by your mapped account, and the V3 testnet guide shows how to map yours.", ["Open the testnet guide", L.guide]]
-    : [`Get ${NET.token} for gas`, `Gas is paid in ${NET.token} by your mapped account, not the 0x address. Check Portaldot's current instructions for mapping an account before you send any funds.`],
+    : [`Get ${NET.token} for gas`, `Gas is paid in ${NET.token} from the Portaldot account behind your 0x wallet. Connect in the app and open Profile: it shows that account's address (it starts with 5) and a link to iBridge. Send a small amount first.`, ["Open Profile", app("?tab=profile")]],
 ];
 const TOPICS = ["wallet", "invoice", "shares", "settlement", "overdue", "fee"];
 

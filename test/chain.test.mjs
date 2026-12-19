@@ -110,6 +110,12 @@ test("a sold-out listing stays visible to its seller until closed; newer invoice
   assert.deepEqual(rows.map((r) => [r.id, r.status]), [[2, "Pending"], [1, "Redeemed"]]);
 });
 
+test("the iBridge receive address is the H160 plus 12 × 0xEE as SS58 with prefix 42", () => {
+  const h160 = "0xd1AffC3b88E23bCBfF209b36267744f8e2035BFB", expected = "5Goe9HNCyEtz1YLhSUFt79vzSoSqCwPdFzRdxLpQqP6VRqhB";
+  assert.equal(C.mappedAddress(h160), expected);
+  assert.equal(C.mappedAddress(h160.toLowerCase()), expected);
+});
+
 test("another contract or an empty address is refused as not this PotKit", async () => {
   await assert.rejects(C.loadRows(bob), (e) => C.isNoCode(e));
 });

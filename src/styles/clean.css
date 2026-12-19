@@ -259,3 +259,23 @@ html[data-route="app"] .wm2-foot { margin: 18px 0 0; font-size: .76rem; line-hei
 /* Explore empty state: the body text sat centred under a left-aligned title */
 html[data-route="app"] .shell :is(.trade-unconfigured, .t-explore > .empty) > p { justify-self: start; margin: 0 !important; text-align: left !important; }
 html[data-route="app"] .wm2-row.off, html[data-route="app"] .wm2-row.off .wm2-name { color: var(--w-ink) !important; }
+
+/* Fund with iBridge (Profile and the gas tip), mainnet only */
+html[data-route="app"] .shell .ibridge { display: grid; gap: .5rem; min-width: 0; justify-items: start; font-size: .82rem; line-height: 1.55; }
+html[data-route="app"] .shell .tip .ibridge { margin-bottom: .9rem; max-width: 40rem; }
+html[data-route="app"] .shell .ibridge p { margin: 0; color: inherit; }
+html[data-route="app"] .shell .ibridge-a { display: flex; align-items: center; gap: .6rem; justify-self: stretch; min-width: 0; padding: .5rem .6rem; border: 1px solid var(--bk-line); border-radius: var(--bk-radius); }
+html[data-route="app"] .shell .ibridge-a code { flex: 1; min-width: 0; overflow-wrap: anywhere; font: 500 .74rem var(--bk-mono); }
+html[data-route="app"] .shell .ibridge-a .btn { flex: none; }
+html[data-route="app"] .shell .ibridge .btn { display: inline-flex; align-items: center; gap: .4rem; }
+html[data-route="app"]:not([data-theme="light"]) .shell .ibridge-a { border-color: rgba(226, 220, 206, .14); }
+
+/* light theme: the pop-up notices kept a dark box (night.css) while their title turned ink, so the title could not be read */
+html[data-route="app"][data-theme="light"] .toasts > .toast { background: var(--bk-surface) !important; border: 1px solid var(--bk-line) !important; border-left: 3px solid var(--bk-open) !important; box-shadow: 0 12px 32px -12px rgba(20, 24, 31, .28) !important; color: var(--bk-ink) !important; }
+html[data-route="app"][data-theme="light"] .toasts > .toast.ok { border-left-color: var(--bk-ok) !important; }
+html[data-route="app"][data-theme="light"] .toasts > .toast.err { border-left-color: var(--bk-late) !important; }
+html[data-route="app"][data-theme="light"] .toast .t-body b { color: var(--bk-ink) !important; }
+html[data-route="app"][data-theme="light"] .toast :is(.muted, .t-hash, .t-copy, .t-x) { color: var(--bk-muted) !important; }
+html[data-route="app"][data-theme="light"] .toast .t-ico { color: var(--bk-open) !important; }
+html[data-route="app"][data-theme="light"] .toast.ok .t-ico { color: var(--bk-ok) !important; }
+html[data-route="app"][data-theme="light"] .toast.err .t-ico { color: var(--bk-late) !important; }

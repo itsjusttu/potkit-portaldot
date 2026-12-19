@@ -4,9 +4,10 @@ import { fmt, formatNative, KINDS, mappedAddress, short, units, type ChainEvent,
 import { fmtShares, shareUnit } from "../lib/shares";
 import { Addr, Ico, toast } from "../AppUi";
 import { FaucetButton } from "../Faucet";
+import { FundWithIBridge } from "../IBridge";
 import { profileShareUrl } from "../routes";
 import type { Ctx } from "./ctx";
-import { NETWORK, TOKEN, GAS_SYMBOL } from "../lib/network";
+import { NETWORK, TOKEN, GAS_SYMBOL, IS_TESTNET } from "../lib/network";
 
 type LocalProfile = { name: string; bio: string; avatar: string };
 const emptyProfile: LocalProfile = { name: "", bio: "", avatar: "" };
@@ -162,7 +163,7 @@ export function Profile({ c }: { c: Ctx }) {
             <header><h2 id="pr-gas">Gas &amp; network</h2><span className={`pr-net ${c.chainOk ? "ok" : c.chainOk === false ? "bad" : ""}`}><i />{c.chainOk ? "Portaldot V3" : c.chainOk === false ? "Wrong network" : "Not verified"}</span></header>
             <div className="pr-gas-bal"><span>Available {GAS_SYMBOL}</span><b className="num">{c.native !== null ? formatNative(c.native) : c.nativeLoading ? "Reading balance…" : c.nativeError ? "Balance unavailable" : "Connect wallet"}</b></div>
             {c.chainOk !== true && <div className="pr-gas-net"><small>Switch to chain {NETWORK.id} to transact.</small><button type="button" className="btn sm" disabled={Boolean(c.busy)} onClick={c.switchNetwork}>{c.busy === "net" ? "Switching…" : "Switch network"}</button></div>}
-            <div className="pr-faucet"><small>Fund gas to this mapped account</small><div className="profile-faucet-account"><code>{mappedAddress(target)}</code><button type="button" className="profile-copy" aria-label="Copy mapped gas account" onClick={() => void copy(mappedAddress(target), "mapped")}>{copied === "mapped" ? "Copied" : "Copy"}</button></div><FaucetButton account={target} compact hideManualAddress onFunded={() => void c.refresh()} /><a className="pr-link" href={`https://node-console.portaldot.dev/?rpc=${encodeURIComponent(NETWORK.nodeWs)}#/accounts`} target="_blank" rel="noreferrer">Node console accounts <Ico n="ext" size={13} /></a></div>
+            <div className="pr-faucet">{IS_TESTNET ? <><small>Fund gas to this mapped account</small><div className="profile-faucet-account"><code>{mappedAddress(target)}</code><button type="button" className="profile-copy" aria-label="Copy mapped gas account" onClick={() => void copy(mappedAddress(target), "mapped")}>{copied === "mapped" ? "Copied" : "Copy"}</button></div><FaucetButton account={target} compact hideManualAddress onFunded={() => void c.refresh()} /></> : <FundWithIBridge account={target} />}<a className="pr-link" href={`https://node-console.portaldot.dev/?rpc=${encodeURIComponent(NETWORK.nodeWs)}#/accounts`} target="_blank" rel="noreferrer">Node console accounts <Ico n="ext" size={13} /></a></div>
           </section>}
 
           <section className="pr-card" aria-labelledby="pr-badges">

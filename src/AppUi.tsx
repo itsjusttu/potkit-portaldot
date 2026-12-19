@@ -1,6 +1,7 @@
 import { mappedAddress } from "./lib/chain";
 import { IS_TESTNET, NETWORK } from "./lib/network";
 import { FaucetButton } from "./Faucet";
+import { FundWithIBridge } from "./IBridge";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { onTx, short, STATUSES, type Listing, type Row, type TxEvent } from "./lib/chain";
 
@@ -139,13 +140,16 @@ export function GasTip({ consoleUrl, guideUrl, account }: { consoleUrl: string; 
   return (
     <details className="tip">
       <summary><Ico n="info" /> First time on Portaldot? How gas works</summary>
-      <p>
+      {IS_TESTNET ? <p>
         Gas is paid in {NETWORK.symbol} by your <b>mapped</b> Substrate account, not the 0x address. Map it once in the{" "}
         <a href={consoleUrl} target="_blank" rel="noreferrer">node console</a> (Developer → Runtime calls → reviveApi → accountId), then fund that account.{" "}
         {guideUrl && <a href={guideUrl} target="_blank" rel="noreferrer">Testnet guide</a>}
-      </p>
-      {account && <FaucetButton account={account} />}
-      {mapped && (
+      </p> : <p>
+        Gas is paid in {NETWORK.symbol} from the Portaldot account behind your 0x wallet. That account has its own address starting with 5: {NETWORK.symbol} sent there is your wallet's balance on Portaldot.
+      </p>}
+      {!IS_TESTNET && account && <FundWithIBridge account={account} />}
+      {IS_TESTNET && account && <FaucetButton account={account} />}
+      {IS_TESTNET && mapped && (
         <p className="tl-hash">
           <span className="muted small">Fund this gas account:</span> <span className="mono">{mapped}</span>
           <button className="wp-copy" aria-label="Copy mapped gas account" onClick={() => void navigator.clipboard?.writeText(mapped).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1300); })}><Ico n={copied ? "check" : "copy"} size={14} />{copied ? "Copied" : "Copy"}</button>
