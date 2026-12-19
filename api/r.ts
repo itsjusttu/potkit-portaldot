@@ -63,7 +63,7 @@ export async function GET(req: Request) {
     if (n > (await word(kit, toHex(0, { size: 32 })))) return reply(404, { error: "no_invoice" });
     const [head, t] = await Promise.all([word(kit, slot(n, 1n)), word(kit, slot(n, 2n))]);
     const name = `PotKit invoice #${id}`;
-    const image = `${SITE}/og.png`;
+    const image = `${SITE}/og.jpg`;
     if (t === 0n) return reply(200, { name, image, description: "Redeemed: the issuer removed this invoice and its storage record was cleared. Its history is in the event log.", attributes: [{ trait_type: "Status", value: "Redeemed" }] }, 60);
     const issuer = getAddress(`0x${(head & ((1n << 160n) - 1n)).toString(16).padStart(40, "0")}`);
     const due = Number((t >> 80n) & U40);
