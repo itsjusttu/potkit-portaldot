@@ -217,7 +217,7 @@ const DOCS: Record<string, Doc> = {
       </> },
       { id: "versions", t: "Versions", body: <>
         <Table head={["Version", "What it is", "Status"]} rows={[
-          [<b>v1</b>, "The hackathon build: receipt NFT, share tokens, vault, settlement and market", "On the testnet since 19 Oct 2026; the live app's judge link"],
+          [<b>v1</b>, "The hackathon build: receipt NFT, share tokens, vault, settlement and market", "On the testnet since 19 Oct 2026; the hackathon run"],
           [<b>v2 / v2.1</b>, "Fixes: exact settlement, depositor-only redeem, claim-for with a 30-day grace period", "Tested on the testnet"],
           [<b>D</b>, "The minimal contract for mainnet, described here", "On mainnet since 19 Dec 2026, after a full cycle on the testnet"],
         ]} />
