@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "PotKit — tokenise real-world receipts on Portaldot V3: ERC-721 receipt, vault-locked ERC-20 shares, public on-chain board.",
+  "description": "PotKit — invoice shares on Portaldot V3: record an unpaid invoice, sell its shares, and pay every holder pro-rata when it is settled. One small Yul contract.",
   "scripts": {
     "compile": "node scripts/compile.mjs",
     "test": "node scripts/compile.mjs && node --test test/*.test.mjs",

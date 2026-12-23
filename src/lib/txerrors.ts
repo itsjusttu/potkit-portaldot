@@ -1,6 +1,6 @@
 // Pure helpers (no viem / no DOM) so they can be unit-tested directly.
-/** True for explain()'s "Not enough <native symbol> for gas" message (chain.ts), which opens the funding warning. */
-export const isNoGas = (detail: string): boolean => /Not enough \S+ for gas/i.test(detail);
+/** True for chain.ts's "Not enough <token> for this transaction" messages, which open the funding warning. */
+export const isNoGas = (detail: string): boolean => /Not enough \S+ for this transaction/i.test(detail);
 
 /** EIP-1193 code 4001 / viem UserRejectedRequestError / common wallet wording — the user said no, nothing failed. */
 export function isUserRejected(error: unknown): boolean {

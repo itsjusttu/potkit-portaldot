@@ -13,7 +13,12 @@ export type Ctx = {
   usd: Address | ""; market: Address | "";
   rows: Row[]; held: Map<number, bigint>; claims: Map<number, bigint>; listings: Listing[];
   events: ChainEvent[]; eventsLoading: boolean; loading: boolean; eventsOk: boolean;
-  total: number; loadOlder: () => void; saveStep: (s: DeployStep) => void; resetDeployment: () => void;
+  total: number; loadOlder: () => void;
+  /** loads one invoice by number, however old; false when it does not exist */
+  ensureRow: (id: number) => Promise<boolean>;
+  /** false when a link opened a contract other than the official one: buying and paying are off (src/lib/kit.ts) */
+  kitOk: boolean; readyToPay: () => Address;
+  saveStep: (s: DeployStep) => void; resetDeployment: () => void;
     /** usdBal / usdRaw: the wallet's tPOT balance (what settlement and market payments use) */
   usdBal: string; usdRaw: bigint; native: bigint | null; nativeLoading: boolean; nativeError: boolean;
   log: Log[]; note: (action: string, detail: string, hash?: Hash) => void;

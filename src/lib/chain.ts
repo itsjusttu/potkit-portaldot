@@ -116,6 +116,15 @@ export function gasPlan(estimate: bigint, fee: bigint, balance: bigint | undefin
   const room = balance > value + KEEP ? (balance - value - KEEP) / fee : 0n;
   return want <= room ? want : room > estimate ? room : estimate;
 }
+const NO_FUNDS = /insufficient funds|gas required exceeds|lack of funds/i;
+const errorText = (e: unknown) => { const x = e as { shortMessage?: string; message?: string; details?: string }; return `${x?.shortMessage ?? ""} ${x?.details ?? ""} ${x?.message ?? ""}`; };
+const about = (v: bigint) => Number(formatUnits(v, 18)).toLocaleString("en-US", { maximumFractionDigits: 4 });
+/** Says what is missing when `balance` does not cover the amount sent plus what the chain charges on top, else "". On Portaldot
+ *  the gas estimate includes the storage deposit, so `network` (estimate × price) is both. */
+export function fundsShort(balance: bigint, value: bigint, network: bigint): string {
+  if (balance >= value + network) return "";
+  return `Not enough ${TOKEN} for this transaction: it needs about ${about(value + network)} ${TOKEN} (${value > 0n ? `${about(value)} to send and about ${about(network)}` : `about ${about(network)}`} for the storage deposit and gas). This wallet holds ${about(balance)} ${TOKEN}.`;
+}
 async function feeFields(account: Address, estimate: bigint, value: bigint | undefined) {
   const [price, block, balance] = await Promise.all([
     reader.getGasPrice(),
@@ -127,7 +136,16 @@ async function feeFields(account: Address, estimate: bigint, value: bigint | und
   const gas = gasPlan(estimate, fee, balance, value ?? 0n);
   // Legacy (type 0) tx with an explicit gasPrice: some wallets (e.g. OKX) re-price EIP-1559 fields with their own
   // multiplier, which on Portaldot inflates the shown max fee past the balance. Portaldot's base fee is constant.
-  return { gas, gasPrice: fee, type: "legacy" as const };
+  // gasPlan never goes below the estimate, so with less than this the wallet or the node refuses the transaction
+  const short = balance === undefined ? "" : fundsShort(balance, value ?? 0n, estimate * fee);
+  return { fields: { gas, gasPrice: fee, type: "legacy" as const }, short };
+}
+/** Gas and fee for one write, or the reason it cannot be paid for. When the RPC cannot answer, the wallet decides alone. */
+async function plannedFees(estimate: Promise<bigint>, account: Address, value: bigint | undefined) {
+  const gas = await estimate.catch((e) => { if (NO_FUNDS.test(errorText(e))) throw e; return undefined; });
+  const plan = gas ? await feeFields(account, gas, value).catch(() => undefined) : undefined;
+  if (plan?.short) throw new Error(plan.short);
+  return plan?.fields ?? {};
 }
 const accountOf = (a: unknown) => (typeof a === "string" ? a : (a as { address: Address }).address) as Address;
 const wallet = () => {
@@ -137,15 +155,13 @@ const wallet = () => {
     getChainId: () => w.getChainId(),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     writeContract: async (args: any): Promise<Hash> => {
-      const gas = await reader.estimateContractGas(args).catch(() => undefined);
-      const fees = gas ? await feeFields(accountOf(args.account), gas, args.value).catch(() => ({})) : {};
+      const fees = await plannedFees(reader.estimateContractGas(args), accountOf(args.account), args.value);
       return w.writeContract({ ...args, ...fees });
     },
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     deployContract: async (args: any): Promise<Hash> => {
       const data = encodeDeployData({ abi: args.abi, bytecode: args.bytecode, args: args.args ?? [] } as never);
-      const gas = await reader.estimateGas({ account: args.account, data }).catch(() => undefined);
-      const fees = gas ? await feeFields(accountOf(args.account), gas, 0n).catch(() => ({})) : {};
+      const fees = await plannedFees(reader.estimateGas({ account: args.account, data }), accountOf(args.account), 0n);
       return w.deployContract({ ...args, ...fees });
     },
   };
@@ -171,10 +187,10 @@ function explainRaw(error: unknown): string {
   if (error instanceof TxError) return error.message;
   if (isNoCode(error)) return NO_CODE;
   const e = error as { shortMessage?: string; message?: string; details?: string };
-  const raw = `${e?.shortMessage ?? ""} ${e?.details ?? ""} ${e?.message ?? ""}`;
+  const raw = errorText(error);
   if (/user rejected|user denied|rejected the request/i.test(raw)) return "Rejected in wallet.";
-  if (/insufficient funds|gas required exceeds|lack of funds/i.test(raw))
-    return `Not enough ${NETWORK.symbol} for gas. Fund the mapped account, not the 0x address (see the banner above).`;
+  if (NO_FUNDS.test(raw))
+    return `Not enough ${TOKEN} for this transaction. The balance must cover the amount you send, the storage deposit and gas.`;
   // PotKit reverts without a reason; the write functions below check the same conditions first and explain them
   if (/execution reverted|transaction reverted|reverted with/i.test(raw) && !(error instanceof Error && error.constructor === Error && !e.shortMessage))
     return "The contract rejected this: its state may have just changed. Reload and try again.";
@@ -440,7 +456,26 @@ export async function loadRows(kit: Address, start = 0, limit = 20, fromHint?: b
   const n = await invoiceCount(kit);
   const from = start || Math.max(1, n - limit + 1);
   const end = Math.min(n, from + limit - 1);
-  const ids = Array.from({ length: Math.max(0, end - from + 1) }, (_, i) => from + i);
+  return readRows(kit, Array.from({ length: Math.max(0, end - from + 1) }, (_, i) => from + i), fromHint);
+}
+
+/** The invoices with these numbers, newest first; numbers that were never issued are left out. */
+export async function loadRowsById(kit: Address, ids: number[], fromHint?: bigint): Promise<Row[]> {
+  if (!ids.length) return [];
+  const n = await invoiceCount(kit);
+  const want = [...new Set(ids)].filter((id) => Number.isSafeInteger(id) && id >= 1 && id <= n).sort((a, b) => a - b);
+  const out: Row[] = [];
+  for (let i = 0; i < want.length; i += 40) out.push(...await readRows(kit, want.slice(i, i + 40), fromHint)); // in steps, so a long list does not flood the RPC
+  return out.sort((a, b) => b.id - a.id);
+}
+
+/** Every invoice `who` has issued, listed, bought, claimed or paid. Shares only move through these, so nothing it holds is missed. */
+export async function walletInvoiceIds(kit: Address, who: Address, fromHint?: bigint): Promise<number[]> {
+  const me = getAddress(who);
+  return [...new Set((await syncLogs(kit, fromHint)).entries.filter((e) => e.actor === me).map((e) => e.id))];
+}
+
+async function readRows(kit: Address, ids: number[], fromHint?: bigint): Promise<Row[]> {
   const states = await Promise.all(ids.map((id) => readState(kit, id)));
   // a redeemed invoice left nothing in storage: its figures are in the event history
   const history = states.some((s) => !s.exists) ? (await syncLogs(kit, fromHint).catch(() => ({ entries: [] as Entry[] }))).entries : [];
@@ -589,7 +624,7 @@ export async function settle(account: Address, kit: Address, id: number) {
   const s = await openState(kit, id);
   const raw = settleValue(s.face, s.settled) ?? fail("This invoice is already paid.");
   const balance = await reader.getBalance({ address: account });
-  if (balance < raw) fail(`Not enough ${TOKEN}: paying ${fmt(raw, PAY_DECIMALS)} ${PAY_SYMBOL} needs more than your balance of ${fmt(balance, PAY_DECIMALS)} ${PAY_SYMBOL} (plus gas).`);
+  if (balance < raw) fail(`Not enough ${TOKEN} for this transaction: the invoice is ${fmt(raw, PAY_DECIMALS)} ${PAY_SYMBOL} plus gas, and this wallet holds ${fmt(balance, PAY_DECIMALS)} ${PAY_SYMBOL}.`);
   const { hash } = await send(account, kit, "settle", [BigInt(id)], raw, "This invoice can no longer be paid (already paid or redeemed). Reload and check.");
   return { hash, value: raw };
 }
@@ -625,7 +660,7 @@ export async function buyShares(account: Address, kit: Address, l: Pick<Listing,
   if (expectedPrice !== undefined && now.price !== expectedPrice) fail("The seller changed the price. Reload and check it before buying.");
   const cost = listingCost(now.price, raw);
   const balance = await reader.getBalance({ address: account });
-  if (balance < cost) fail(`That costs ${fmt(cost, PAY_DECIMALS)} ${PAY_SYMBOL}; you hold ${fmt(balance, PAY_DECIMALS)}.`);
+  if (balance < cost) fail(`Not enough ${TOKEN} for this transaction: the shares cost ${fmt(cost, PAY_DECIMALS)} ${PAY_SYMBOL} plus the storage deposit and gas, and this wallet holds ${fmt(balance, PAY_DECIMALS)} ${PAY_SYMBOL}.`);
   return (await send(account, kit, "buy", [BigInt(id), l.seller, raw], cost, `The purchase cannot go through: the listing changed, or the seller's address does not accept ${TOKEN}.`)).hash;
 }
 

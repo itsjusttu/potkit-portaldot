@@ -7,8 +7,8 @@ const code = transformSync(readFileSync(new URL("../src/lib/txerrors.ts", import
 const { isNoGas, isUserRejected } = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 
 test("isNoGas: the message for both networks' gas symbols, and nothing else", () => {
-  assert.equal(isNoGas("Not enough POT for gas. Fund the mapped account"), true);
-  assert.equal(isNoGas("Not enough tPOTv3 for gas. Fund the mapped account"), true);
+  assert.equal(isNoGas("Not enough POT for this transaction. The balance must cover the amount"), true);
+  assert.equal(isNoGas("Not enough tPOT for this transaction: it needs about 1.3 tPOT"), true);
   assert.equal(isNoGas("Rejected in wallet."), false);
 });
 

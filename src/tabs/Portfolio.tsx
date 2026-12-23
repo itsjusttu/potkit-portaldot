@@ -65,9 +65,10 @@ export function Portfolio({ c }: { c: Ctx }) {
 
   if (!c.account) return <div className="portfolio">{head}<Empty icon="◉" title="Connect a wallet to view your portfolio" body="Your receipts, share positions, listings and claimable payouts are tied to the connected wallet."><button className="btn primary" onClick={c.connect}>Connect wallet</button></Empty></div>;
   if (c.loading) return <div className="portfolio">{head}<section className="card" aria-busy="true"><SkelRows n={4} cols={5} /></section></div>;
+  const partial = !c.eventsOk && !c.eventsLoading && <p className="banner" role="status">The event history could not be read in full, so an older invoice of yours may be missing here. Your shares and payouts on-chain are not affected; reload to try again.</p>;
   const lastClaim = c.events.find((e) => e.kind === "claim" && e.actors.some((x) => x.toLowerCase() === c.account.toLowerCase())); // newest first
   if (!holdings.length && !receipts.length && !myListings.length && !claimable.length)
-    return <div className="portfolio">{head}<Empty icon="▤" title="Nothing in your portfolio yet" body="Issue an invoice, or buy discounted shares on Trade. Positions and payouts appear here, read from the chain."><div className="pf-empty-acts"><div className="row"><button className="btn sm primary" onClick={() => c.setTab("trade")}>Browse Trade</button><button className="btn sm" onClick={() => c.setTab("issue")}>Issue an invoice</button></div>{lastClaim && <p className="pf-lastclaim">Last claim <b className="num">{fmt(lastClaim.value ?? 0n, dec)} {TOKEN}</b> paid to your wallet{lastClaim.time ? ` on ${day(lastClaim.time)}` : ""} · <button type="button" className="nv-link" onClick={() => c.setTab("history")}>See History</button></p>}</div></Empty></div>;
+    return <div className="portfolio">{head}{partial}<Empty icon="▤" title="Nothing in your portfolio yet" body="Issue an invoice, or buy discounted shares on Trade. Positions and payouts appear here, read from the chain."><div className="pf-empty-acts"><div className="row"><button className="btn sm primary" onClick={() => c.setTab("trade")}>Browse Trade</button><button className="btn sm" onClick={() => c.setTab("issue")}>Issue an invoice</button></div>{lastClaim && <p className="pf-lastclaim">Last claim <b className="num">{fmt(lastClaim.value ?? 0n, dec)} {TOKEN}</b> paid to your wallet{lastClaim.time ? ` on ${day(lastClaim.time)}` : ""} · <button type="button" className="nv-link" onClick={() => c.setTab("history")}>See History</button></p>}</div></Empty></div>;
 
   const holdingStep = (r: Row) => {
     const cl = c.claims.get(r.id) ?? 0n;
@@ -87,6 +88,7 @@ export function Portfolio({ c }: { c: Ctx }) {
   return (
     <div className="portfolio pf2">
       {head}
+      {partial}
       <section className="pf2-balances" aria-label="Balances">
         <div><span>Wallet balance</span><strong title={c.usdBal || undefined}>{c.native === null ? (c.nativeLoading ? "…" : "—") : `${(Number(c.native) / 1e18).toLocaleString("en-US", { maximumFractionDigits: 4 })} ${TOKEN}`}</strong><small>Native {TOKEN} for buying and gas</small></div>
         <div className={claimTotal > 0n ? "is-claim" : ""}><span><Term k="claim">Claimable now</Term></span><strong>{fmt(claimTotal, dec)} {TOKEN}</strong><small>{claimable.length ? `${claimable.length} paid invoice${claimable.length === 1 ? "" : "s"}` : "No payouts waiting"}</small></div>

@@ -13,9 +13,11 @@ import { FundWithIBridge } from "./IBridge";
 import { Support } from "./Support";
 import {
   addr, CONSOLE, explain, fmt, GUIDE, KINDS, kitAddrs, loadBalances, loadClaimables, loadEvents,
-  loadListings, loadRows, nativeBalance, ENV_FROM_BLOCK, isNoCode, NATIVE, NO_CODE, PAY_SYMBOL, receiptCount, type DeployStep, portaldot, settle, short, switchToPortaldot, units, type Addrs, type ChainEvent, type Listing, type Row,
+  loadListings, loadRows, loadRowsById, walletInvoiceIds, nativeBalance, ENV_FROM_BLOCK, isNoCode, NATIVE, NO_CODE, PAY_SYMBOL, receiptCount, type DeployStep, portaldot, settle, short, switchToPortaldot, units, type Addrs, type ChainEvent, type Listing, type Row,
 } from "./lib/chain";
 import { fmtShares } from "./lib/shares";
+import { mergeRows, neededIds, nextOlder } from "./lib/rowset";
+import { isTrustedKit, NOT_OFFICIAL } from "./lib/kit";
 import { issuedSupply, TABS, type Ctx, type Log, type Tab } from "./tabs/ctx";
 import { SettleBadge, Term } from "./tabs/shared";
 import { QuickVerify } from "./tabs/QuickVerify";
@@ -82,6 +84,11 @@ function deployBlock(kit: Address): bigint | undefined {
   if (same(NETWORK.kit) && NETWORK.kitBlock) return BigInt(NETWORK.kitBlock);
   return undefined;
 }
+
+/** The contract this browser deployed itself (Issue → Deploy), "" when there is none. */
+const ownKit = () => { try { return (JSON.parse(localStorage.getItem(STORE) ?? "{}") as { vault?: string } | null)?.vault ?? ""; } catch { return ""; } };
+/** The address to send people to when a link opened some other contract. */
+const OFFICIAL_KIT = addr(DEFAULTS.kit) || addr(NETWORK.kit);
 
 function initialAddrs(): { a: Addrs | null; shared: boolean } {
   const q = new URLSearchParams(window.location.search);
@@ -166,6 +173,8 @@ export function App() {
   // settlement and market payments are native tPOT; the market is the PotKit contract itself
   const usd: Address | "" = addrs ? NATIVE : "";
   const market: Address | "" = addrs?.vault ?? "";
+  // a link can open any contract with PotKit's code, and such a contract can be deployed with an invented history (src/lib/kit.ts)
+  const kitOk = !addrs || isTrustedKit(addrs.vault, { recorded: NETWORK.kit, built: DEFAULTS.kit, own: ownKit() });
   const [native, setNative] = useState<bigint | null>(null);
   const [nativeLoading, setNativeLoading] = useState(false);
   const [nativeError, setNativeError] = useState(false);
@@ -205,24 +214,33 @@ export function App() {
 
   // ---- chain reads ----
   const refreshSeq = useRef(0); // only the newest refresh may write state (account switch / rapid actions)
-  const rowsLen = useRef(0); rowsLen.current = rows.length;
-  const refresh = useCallback(async () => {
+  const rowsRef = useRef<Row[]>([]); rowsRef.current = rows;
+  const rowsKit = useRef(""); // the contract `rows` were read from
+  const latest = useRef({ addrs, account }); latest.current = { addrs, account };
+  const reading = useRef<Promise<void>>(Promise.resolve());
+  const readAll = useCallback(async () => {
     if (!addrs) { ++refreshSeq.current; setLoading(false); setRows([]); setHeld(new Map()); setClaims(new Map()); setListings([]); setEvents([]); setTotal(0); setNotice(""); return; }
     setNotice("");
     const seq = ++refreshSeq.current;
     const stale = () => seq !== refreshSeq.current;
     try {
-      const from = deployBlock(addrs.vault);
-      const [r, count] = await Promise.all([loadRows(addrs.vault, 0, Math.max(20, rowsLen.current), from), receiptCount(addrs.vault).catch(() => null)]);
+      const kit = addrs.vault, from = deployBlock(kit);
+      if (rowsKit.current !== kit) { rowsKit.current = kit; rowsRef.current = []; setRows([]); setHeld(new Map()); setClaims(new Map()); }
+      const kept = rowsRef.current.map((x) => x.id); // whatever was loaded before is read again
+      const [newest, count] = await Promise.all([loadRows(kit, 0, 20, from), receiptCount(kit).catch(() => null)]);
       if (stale()) return;
-      setRows(r); setTotal(count ?? r.length);
-      const [bal, cl, ls] = await Promise.all([
-        account ? loadBalances(addrs.vault, account, r) : Promise.resolve(new Map<number, bigint>()),
-        account ? loadClaimables(addrs.vault, account, r) : Promise.resolve(new Map<number, bigint>()),
-        market ? loadListings(market, from).catch(() => []) : Promise.resolve([] as Listing[]),
+      setRows((have) => mergeRows(have, newest)); setTotal(count ?? newest.length);
+      // the newest page is not enough: also what this wallet is involved in and what is for sale, however old
+      const [ls, mine] = await Promise.all([
+        loadListings(kit, from).catch(() => [] as Listing[]),
+        account ? walletInvoiceIds(kit, account, from).catch(() => [] as number[]) : Promise.resolve([] as number[]),
       ]);
+      const have = new Set(newest.map((x) => x.id));
+      const older = await loadRowsById(kit, [...kept, ...neededIds(mine, ls, account)].filter((id) => !have.has(id)), from);
+      const r = mergeRows(newest, older);
+      const [bal, cl] = account ? await Promise.all([loadBalances(kit, account, r), loadClaimables(kit, account, r)]) : [new Map<number, bigint>(), new Map<number, bigint>()];
       if (stale()) return;
-      setHeld(bal); setClaims(cl); setListings(ls); setLoading(false);
+      setRows(r); setHeld(bal); setClaims(cl); setListings(ls); setLoading(false);
       if (account) void refreshNative();
       setEventsLoading(true);
       const ev = await loadEvents(addrs, from).catch(() => ({ events: [] as ChainEvent[], ok: false }));
@@ -233,19 +251,26 @@ export function App() {
       setLoading(false); setEventsLoading(false);
       setNotice(isNoCode(e) ? NO_CODE : `Could not read Portaldot: ${explain(e)}`);
     }
-  }, [addrs, account, market, refreshNative]);
-  const loadOlder = () => void (async () => {
-    if (!addrs || !rows.length) return;
-    const oldest = Math.min(...rows.map((r) => r.id));
-    if (oldest <= 1) return;
-    const from = Math.max(1, oldest - 20);
-    try {
-      const more = await loadRows(addrs.vault, from, oldest - from, deployBlock(addrs.vault));
-      const all = [...rows, ...more];
-      setRows(all);
-      if (account) { const [b, cl] = await Promise.all([loadBalances(addrs.vault, account, all), loadClaimables(addrs.vault, account, all)]); setHeld(b); setClaims(cl); }
-    } catch (e) { toast({ kind: "err", title: "Could not load older invoices", detail: explain(e) }); }
-  })();
+  }, [addrs, account, refreshNative]);
+  const refresh = useCallback(() => (reading.current = readAll()), [readAll]);
+  /** Adds single invoices to the loaded ones and returns those that exist. Waits for a refresh in progress, and starts over if
+   *  the wallet, the contract or the rows were read again meanwhile. */
+  const addRows = useCallback(async (ids: number[]): Promise<Row[]> => {
+    for (;;) {
+      await reading.current;
+      const seq = refreshSeq.current, { addrs: a, account: who } = latest.current;
+      if (!a) return [];
+      const more = await loadRowsById(a.vault, ids, deployBlock(a.vault));
+      const [b, cl] = who ? await Promise.all([loadBalances(a.vault, who, more), loadClaimables(a.vault, who, more)]) : [new Map<number, bigint>(), new Map<number, bigint>()];
+      if (seq !== refreshSeq.current) continue;
+      setRows((have) => mergeRows(have, more)); setHeld((m) => new Map([...m, ...b])); setClaims((m) => new Map([...m, ...cl]));
+      return more;
+    }
+  }, []);
+  const loadOlder = () => void addRows(nextOlder(total, rows.map((r) => r.id)))
+    .catch((e) => toast({ kind: "err", title: "Could not load older invoices", detail: explain(e) }));
+  /** true once invoice `id` is loaded, false when this contract has no such invoice */
+  const ensureRow = useCallback(async (id: number) => rowsRef.current.some((r) => r.id === id) || (await addRows([id])).length > 0, [addRows]);
   const saveStep = (st: DeployStep) => {
     localStorage.setItem(`${STORE}.block`, st.block.toString());
     setAddrs(kitAddrs(st.address));
@@ -267,6 +292,7 @@ export function App() {
   const copyAddr = () => (navigator.clipboard?.writeText(account) ?? Promise.reject()).catch(() => toast({ kind: "err", title: "Copy failed", detail: account }));
   const switchNet = () => void run("net", async () => { await switchToPortaldot(); await wallet.recheckChain(); });
   const ready = () => { if (!account) throw new Error("Connect your wallet first."); if (!chainOk) throw new Error("Switch your wallet to Portaldot V3 first."); return account; };
+  const readyToPay = () => { if (!kitOk) throw new Error(NOT_OFFICIAL); return ready(); };
   const gated = wallet.status === "wrong-network";
   const judgeLink = addrs ? appShareUrl(`?kit=${addrs.vault}`) : "";
   const usdRaw = native ?? 0n;
@@ -274,14 +300,14 @@ export function App() {
   const openPay = (id: number) => setPayFor(id);
 
   const c: Ctx = {
-    account, chainOk, gated, busy, phase, addrs, setAddrs, shared, usd, market, rows, held, claims, listings, events, eventsLoading, loading, eventsOk, total, loadOlder, saveStep, resetDeployment,
+    account, chainOk, gated, busy, phase, addrs, setAddrs, shared, usd, market, rows, held, claims, listings, events, eventsLoading, loading, eventsOk, total, loadOlder, ensureRow, kitOk, readyToPay, saveStep, resetDeployment,
     usdBal, usdRaw, native, nativeLoading, nativeError, log, note, run, ready, refresh, setTab, connect: connectWallet, judgeLink,
     walletName: selected()?.name ?? "Wallet", openPay, param: (k) => params[k] ?? "", switchNetwork: switchNet,
   };
 
   const payRow = rows.find((r) => r.id === payFor);
   // settle() takes exactly the face value: the amount is fixed by the terms, never typed
-  const payBlock = !payRow ? "" : payRow.redeemed ? "The issuer removed this invoice, so it cannot be paid." : payRow.settle.settled ? "This invoice is already paid." : "";
+  const payBlock = !payRow ? "" : payRow.redeemed ? "The issuer removed this invoice, so it cannot be paid." : payRow.settle.settled ? "This invoice is already paid." : !kitOk ? NOT_OFFICIAL : "";
 
   const publicProfile = tab === "profile" && /^0x[0-9a-fA-F]{40}$/.test(params.profile ?? "");
   const needsWallet = tab !== "dashboard" && tab !== "issue" && tab !== "trade" && tab !== "explore" && tab !== "verify" && tab !== "pay" && !publicProfile;
@@ -377,6 +403,14 @@ export function App() {
           </div>
         )}
 
+        {addrs && !kitOk && (
+          <div className="netbar kitbar" role="alert">
+            <Ico n="shield" />
+            <span><b>Not the official PotKit contract.</b> Whoever deployed the one this link opened can invent its issuers, invoices and payment history, so buying and paying are switched off here. Opened: <Addr a={addrs.vault} /> Official: <Addr a={OFFICIAL_KIT} /></span>
+            <a className="btn sm primary" href={appShareUrl(`?kit=${OFFICIAL_KIT}`)}>Open the official contract</a>
+          </div>
+        )}
+
         <div className={`page-head ph-${tab}`}>
           <div className="page-head-main">
             <p className="kicker">PotKit · {TITLES[tab][0]}</p>
@@ -405,7 +439,7 @@ export function App() {
           <>
             {account && needGas && (
               <div className="nogas" role="alert">
-                <div><b>Not enough gas for that transaction.</b> <span className="muted small">Gas is paid in {portaldot.nativeCurrency.symbol} {IS_TESTNET ? "by your mapped account." : "from the Portaldot account behind your wallet."}</span></div>
+                <div><b>Not enough {TOKEN} for that transaction.</b> <span className="muted small">The balance must cover the amount, the storage deposit and gas. {portaldot.nativeCurrency.symbol} is held {IS_TESTNET ? "by your mapped account." : "in the Portaldot account behind your wallet."}</span></div>
                 {IS_TESTNET ? <FaucetButton account={account} compact onFunded={() => { setNeedGas(false); void refresh(); }} /> : <FundWithIBridge account={account} />}
                 <button className="t-x" aria-label="Dismiss" onClick={() => setNeedGas(false)}><Ico n="x" /></button>
               </div>
@@ -454,7 +488,7 @@ export function App() {
             <span className="muted">The amount is fixed by the invoice's terms; the app always sends exactly this amount.</span>
             <button className="btn primary block" disabled={Boolean(busy) || gated || !account || Boolean(payBlock)} onClick={() => void run("settle", async () => {
               if (payBlock) throw new Error(payBlock);
-              const { hash, value } = await settle(ready(), addrs!.vault, payRow.id); // sends exactly the on-chain face value
+              const { hash, value } = await settle(readyToPay(), addrs!.vault, payRow.id); // sends exactly the on-chain face value
               note("Invoice settled", `#${payRow.id} · ${fmt(value, payRow.settle.decimals)} ${PAY_SYMBOL} paid`, hash); setPayFor(null);
             })}>{!account ? "Connect wallet to pay" : busy === "settle" ? "Confirm in wallet…" : `Pay ${fmt(payRow.settle.faceValue, payRow.settle.decimals)} ${PAY_SYMBOL} & settle`}</button>
             {payBlock && <span className="muted">{payBlock}</span>}

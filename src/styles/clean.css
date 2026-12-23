@@ -147,6 +147,10 @@ html[data-route="app"][data-theme="light"] .shell :is(.tip, .nogas, .netbar, .ba
 html[data-route="app"][data-theme="light"] .shell .tip summary { color: var(--bk-ink) !important; }
 html[data-route="app"]:not([data-theme="light"]) .shell :is(.tip, .nogas, .netbar, .banner, .check, .empty) { background: #141A22 !important; background-image: none !important; box-shadow: none !important; }
 
+/* not the official contract: stays in the page, so it never covers the sticky wrong-network bar */
+html[data-route="app"] .shell .netbar.kitbar { position: static; flex-wrap: wrap; border-left: 3px solid var(--st-late) !important; }
+html[data-route="app"] .shell .kitbar > span { flex: 1 1 20rem; min-width: 0; line-height: 1.55; }
+
 /* Verify: quick picks from the loaded receipts while nothing has been looked up */
 html[data-route="app"] .shell .verify-picks { margin-top: 1.5rem; }
 html[data-route="app"] .shell .verify-pick-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: .75rem; margin-top: .75rem; }

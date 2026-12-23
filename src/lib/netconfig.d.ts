@@ -7,6 +7,8 @@ export type NetworkCosts = {
   perItem: number;
   /** about one new storage slot */
   slot: number;
+  /** gas fee of one purchase, without the deposit */
+  buyFee: number;
   /** size of PotKit's runtime code */
   bytes: number;
   /** deploying PotKit */

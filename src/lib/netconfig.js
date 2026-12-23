@@ -34,6 +34,7 @@ export const NETWORKS = {
       perByte: 0.012, // deposit per byte of contract code (chain constant DepositPerByte)
       perItem: 0.03, // deposit per storage item (chain constant DepositPerItem)
       slot: 0.7695, // deposit of one new storage slot, from the Balances.Held events of 18 Dec 2026
+      buyFee: 0.0223, // gas fee of one purchase, measured: block 952393
       bytes: 1096, // size of PotKit's runtime code
       deploy: 19.84, // measured: block 952358, 19.72 deposit + 0.12 fee
       invoice: 2.34, // measured: block 952419, 2.3085 deposit (three slots) + 0.0345 fee
@@ -67,6 +68,7 @@ export const NETWORKS = {
       perByte: 0.012,
       perItem: 0.03,
       slot: 0.7695, // as measured on the testnet
+      buyFee: 0.0223, // as measured on the testnet
       bytes: 1096,
       deploy: 19.84, // measured: block 1575254, 19.72 deposit + 0.12 fee
       invoice: 2.34, // as measured on the testnet

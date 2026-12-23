@@ -187,7 +187,7 @@ export function Landing() {
                 [<Count key="a" to={1} />, "Contract", "Invoices, shares, market and settlement together."],
                 [<Count key="b" to={NETWORK.costs.bytes / 1000} decimals={1} suffix=" KB" />, "Hand-written Yul", `The whole product, written without a framework: ${NETWORK.costs.bytes.toLocaleString("en-US")} bytes of code.`],
                 [<Count key="c" to={Math.round(NETWORK.costs.deploy)} />, `${NETWORK.token} to deploy`, NETWORK.costs.caption],
-                [<Count key="d" to={93} />, "Automated tests", "Run on a local chain with npm test."],
+                [<Count key="d" to={108} />, "Automated tests", "Run on a local chain with npm test."],
               ] as const).map(([n, l, d], i) => (
                 <li key={l} className="lp-rv" style={{ "--d": `${i * 70}ms` } as CSSProperties}><b>{n}</b><div><h3>{l}</h3><p>{d}</p></div></li>
               ))}

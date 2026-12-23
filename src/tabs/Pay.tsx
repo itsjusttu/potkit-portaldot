@@ -8,6 +8,7 @@ import { issuedSupply, type Ctx } from "./ctx";
 import { day, SettleBadge, Term, txBlock, Why } from "./shared";
 import { issuerRecord, parseAck, recordLabel } from "./insights";
 import { TOKEN } from "../lib/network";
+import { NOT_OFFICIAL } from "../lib/kit";
 
 /** The debtor's page: one invoice, the amount due, an optional free acknowledgement signature and the pay button.
     Opened from a link the issuer shares (?tab=pay&id=N); works read-only until the visitor wants to sign or pay. */
@@ -18,6 +19,16 @@ export function Pay({ c }: { c: Ctx }) {
   const [ackOk, setAckOk] = useState<boolean | null>(null);
   const [signed, setSigned] = useState("");
   const [busy, setBusy] = useState(false);
+  // a pay link can name an invoice older than the ones loaded: read that one before saying it is not there
+  const [lookup, setLookup] = useState<"reading" | "missing" | "failed">("reading");
+  const { ensureRow } = c;
+  useEffect(() => {
+    if (c.loading || r || !(id > 0)) return;
+    let live = true;
+    setLookup("reading");
+    void ensureRow(id).then((found) => { if (live && !found) setLookup("missing"); }, () => { if (live) setLookup("failed"); });
+    return () => { live = false; };
+  }, [c.loading, Boolean(r), id, ensureRow]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     setAckOk(null);
     if (!ack || !r || !c.addrs) return;
@@ -32,11 +43,11 @@ export function Pay({ c }: { c: Ctx }) {
 
   if (!c.addrs) return <div className="pay">{head}<Empty icon="⇄" title="No PotKit deployment loaded" body="Open the full pay link you received; it names the PotKit contract." /></div>;
   if (!(id > 0)) return <div className="pay">{head}<Empty icon="▤" title="No invoice in this link" body="A pay link ends with &id= and the invoice number. Ask the issuer for the full link."><button className="btn sm" onClick={() => c.setTab("verify")}>Look up an invoice</button></Empty></div>;
-  if (c.loading) return <div className="pay">{head}<p className="muted" role="status">Reading invoice #{id} from Portaldot…</p></div>;
-  if (!r) return <div className="pay">{head}<Empty icon="▤" title={`Invoice #${id} is not in the loaded range`} body="It may not exist on this contract, or it is older than the invoices loaded here."><button className="btn sm" onClick={() => c.setTab("verify", { id: String(id) })}>Verify #{id}</button></Empty></div>;
+  if (c.loading || (!r && lookup === "reading")) return <div className="pay">{head}<p className="muted" role="status">Reading invoice #{id} from Portaldot…</p></div>;
+  if (!r) return <div className="pay">{head}<Empty icon="▤" title={lookup === "failed" ? `Could not read invoice #${id}` : `Invoice #${id} does not exist`} body={lookup === "failed" ? "The Portaldot node did not answer. Check your connection and reload." : "This contract has no invoice with that number. Check the link with the issuer."}><button className="btn sm" onClick={() => c.setTab("verify", { id: String(id) })}>Verify #{id}</button></Empty></div>;
 
   const rec = issuerRecord(r.depositor, c.rows, c.events);
-  const payBlock = r.redeemed ? "The issuer removed this invoice, so it cannot be paid." : r.settle.settled ? "This invoice is already paid." : txBlock(c);
+  const payBlock = r.redeemed ? "The issuer removed this invoice, so it cannot be paid." : r.settle.settled ? "This invoice is already paid." : !c.kitOk ? NOT_OFFICIAL : txBlock(c);
   const signBlock = r.settle.settled ? "Already paid; no acknowledgement needed." : "";
   const sign = async () => {
     if (!c.account || !c.addrs) { c.connect(); return; }
@@ -85,8 +96,8 @@ export function Pay({ c }: { c: Ctx }) {
           <span className="pay-label"><Term k="face">Amount due</Term></span>
           <strong className="pay-amount num">{r.settle.faceValue > 0n ? `${fmt(r.settle.faceValue, r.settle.decimals)} ${TOKEN}` : "—"}</strong>
           <small className="muted">{r.settle.settled ? `Paid ${fmt(r.settle.amount, r.settle.decimals)} ${TOKEN}` : "Exact amount. Anyone can pay."}</small>
-          <button className="btn primary block" disabled={Boolean(payBlock && c.account) || (!c.account && (r.settle.settled || r.redeemed))} onClick={() => { if (!c.account) { c.connect(); return; } if (c.gated) { c.switchNetwork(); return; } c.openPay(r.id); }}>{r.settle.settled ? "Paid" : !c.account ? "Connect wallet to pay" : "Review and pay"}</button>
-          <Why text={c.account ? payBlock : ""} />
+          <button className="btn primary block" disabled={Boolean(payBlock && c.account) || (!c.account && (r.settle.settled || r.redeemed || !c.kitOk))} onClick={() => { if (!c.account) { c.connect(); return; } if (c.gated) { c.switchNetwork(); return; } c.openPay(r.id); }}>{r.settle.settled ? "Paid" : !c.account ? "Connect wallet to pay" : "Review and pay"}</button>
+          <Why text={c.account || !c.kitOk ? payBlock : ""} />
           <p className="pay-warn">Payment is final and cannot be refunded. The app sends exactly the amount due, never more.</p>
           <div className="pay-links">
             <button className="btn sm" onClick={() => copy(link(ack ? `&ack=${ack.sig}&by=${ack.by}` : ""), "Pay link")}><Ico n="link" /> Copy pay link</button>

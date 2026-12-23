@@ -10,7 +10,7 @@ import { createPublicClient, createWalletClient, defineChain, getAddress, http }
 
 const A = JSON.parse(readFileSync(new URL("../src/generated/artifacts.json", import.meta.url), "utf8"));
 const E18 = 10n ** 18n;
-let provider, server, vite, C, kit, ann, bob, carol, fromBlock;
+let provider, server, vite, C, kit, ann, bob, carol, poor, fromBlock;
 
 /** JSON-RPC over HTTP in front of an in-process ganache (batches included) */
 const serve = (provider) => new Promise((res) => {
@@ -23,7 +23,7 @@ const serve = (provider) => new Promise((res) => {
 });
 
 before(async () => {
-  provider = ganache.provider({ logging: { quiet: true }, chain: { chainId: 1337, hardfork: "shanghai" }, wallet: { deterministic: true, totalAccounts: 4, defaultBalance: 10_000 } });
+  provider = ganache.provider({ logging: { quiet: true }, chain: { chainId: 1337, hardfork: "shanghai" }, wallet: { deterministic: true, totalAccounts: 5, defaultBalance: 10_000 } });
   server = await serve(provider);
   Object.assign(process.env, { VITE_RPC_URL: `http://127.0.0.1:${server.address().port}`, VITE_CHAIN_ID: "1337" });
   vite = await createServer({ configFile: false, logLevel: "silent", server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true }, appType: "custom" });
@@ -34,7 +34,7 @@ before(async () => {
   const wallets = await vite.ssrLoadModule("/src/lib/wallets.ts");
   // the browser wallet: ganache signs for its own accounts
   wallets.select({ id: "test", name: "test", provider: { request: (a) => (a.method.startsWith("wallet_") ? Promise.reject(Object.assign(new Error("no"), { code: -32601 })) : provider.request(a)) } });
-  [ann, bob, carol] = (await provider.request({ method: "eth_accounts" })).slice(1).map((a) => getAddress(a));
+  [ann, bob, carol, poor] = (await provider.request({ method: "eth_accounts" })).slice(1).map((a) => getAddress(a));
   const chain = defineChain({ id: 1337, name: "local", nativeCurrency: { name: "E", symbol: "E", decimals: 18 }, rpcUrls: { default: { http: [process.env.VITE_RPC_URL] } } });
   const deployed = await C.deployKit(ann);
   kit = deployed.kit;
@@ -116,9 +116,75 @@ test("the iBridge receive address is the H160 plus 12 × 0xEE as SS58 with prefi
   assert.equal(C.mappedAddress(h160.toLowerCase()), expected);
 });
 
-test("an out-of-gas wallet error opens the funding warning", async () => {
+test("invoices pushed off the newest page: the wallet's own, the listed ones and one named by a link are still found", async () => {
+  const { neededIds, mergeRows, nextOlder } = await vite.ssrLoadModule("/src/lib/rowset.ts");
+  const paid = (await C.issueInvoice(ann, kit, { shares: "100", face: "1", kind: 0, note: "Old, paid" })).id;
+  await C.listShares(ann, kit, paid, "0.009", "40");
+  await C.buyShares(bob, kit, { receiptId: paid, seller: ann }, "40");
+  await C.settle(carol, kit, paid);
+  const open = (await C.issueInvoice(ann, kit, { shares: "100", face: "1", kind: 0, note: "Old, for sale" })).id;
+  await C.listShares(ann, kit, open, "0.009", "50");
+  let last = 0;
+  for (let i = 0; i < 20; i++) { last = (await C.issueInvoice(carol, kit, { shares: "1", face: "0.000001", kind: 0, note: "noise" })).id; await C.redeem(carol, kit, last); }
+
+  const newest = await C.loadRows(kit, 0, 20, fromBlock);
+  assert.equal(newest.some((r) => r.id === paid || r.id === open), false); // the attack: only noise on the newest page
+  const need = neededIds(await C.walletInvoiceIds(kit, bob, fromBlock), await C.loadListings(kit, fromBlock), bob);
+  assert.ok(need.includes(paid) && need.includes(open));
+  const rows = mergeRows(newest, await C.loadRowsById(kit, need, fromBlock));
+  assert.equal((await C.loadClaimables(kit, bob, rows)).get(paid), (E18 * 40n) / 100n);
+  assert.equal(rows.find((r) => r.id === open).note, "Old, for sale");
+
+  // a link: one number, however old; numbers that were never issued give nothing
+  assert.deepEqual((await C.loadRowsById(kit, [open, open, 0, -1, 1.5, last + 1])).map((r) => r.id), [open]);
+  assert.deepEqual(await C.loadRowsById(kit, []), []);
+  assert.equal(nextOlder(last, rows.map((r) => r.id)).includes(paid), false); // already loaded, so not asked for again
+});
+
+test("a contract with PotKit's code but an invented history passes the code check, so the app goes by the address", async () => {
+  const { isTrustedKit } = await vite.ssrLoadModule("/src/lib/kit.ts");
+  const word = (v) => BigInt(v).toString(16).padStart(64, "0"), runtime = A.PotKitRuntime.slice(2), size = (runtime.length / 2).toString(16).padStart(4, "0");
+  // the constructor writes "one invoice, issued by ann, paid", then returns the genuine runtime
+  const put = (slot, v) => `7f${word(v)}7f${word(slot)}55`;
+  const body = put(0, 1) + put(C.slots.issuer(1), BigInt(ann) | (E18 << 160n)) + put(C.slots.invoice(1), 100n | (100n << 40n) | (1n << 120n) | (1n << 255n));
+  const tail = (off) => `61${size}61${off.toString(16).padStart(4, "0")}6000396${"1"}${size}6000f3`;
+  const data = `0x${body}${tail((body.length + tail(0).length) / 2)}${runtime}`;
+  const hash = await provider.request({ method: "eth_sendTransaction", params: [{ from: carol, data, gas: "0x4c4b40" }] });
+  const forged = getAddress((await provider.request({ method: "eth_getTransactionReceipt", params: [hash] })).contractAddress);
+  const [r] = await C.loadRows(forged);
+  assert.deepEqual([r.depositor, r.status], [ann, "Settled"]); // ann never touched this contract
+  assert.equal(isTrustedKit(forged, { recorded: kit, built: "", own: "" }), false);
+  assert.equal(isTrustedKit(kit.toLowerCase(), { recorded: kit, built: "", own: "" }), true);
+});
+
+test("not enough POT: the app counts the amount, the deposit and the gas before the wallet opens, and says what is missing", async () => {
   const { isNoGas } = await vite.ssrLoadModule("/src/lib/txerrors.ts");
-  assert.equal(isNoGas(C.explain(new Error("insufficient funds for gas * price + value"))), true);
+  const generic = C.explain(new Error("insufficient funds for gas * price + value"));
+  assert.equal(isNoGas(generic), true);
+  assert.match(generic, /the amount you send, the storage deposit and gas/);
+  assert.doesNotMatch(generic, /0x address/);
+
+  assert.equal(C.fundsShort(130n, 50n, 80n), "");
+  assert.notEqual(C.fundsShort(129n, 50n, 80n), "");
+  const text = C.fundsShort(E18, E18 / 2n, (79n * E18) / 100n); // holds 1, needs 0.5 + 0.79
+  assert.match(text, /needs about 1\.29 .*0\.5 to send and about 0\.79 .*storage deposit and gas.*holds 1 /);
+  assert.equal(isNoGas(text), true);
+  assert.match(C.fundsShort(0n, 0n, E18), /needs about 1 \S+ \(about 1 for/);
+
+  // a buyer whose balance covers the price but not what comes on top: refused with the figures, nothing sent
+  const { id } = await C.issueInvoice(ann, kit, { shares: "10", face: "10", kind: 0, note: "Price only" });
+  await C.listShares(ann, kit, id, "0.5", "10");
+  const setBalance = (v) => provider.request({ method: "evm_setAccountBalance", params: [poor, "0x" + v.toString(16)] });
+  const nonce = () => provider.request({ method: "eth_getTransactionCount", params: [poor, "latest"] });
+  const buy = () => C.buyShares(poor, kit, { receiptId: id, seller: ann }, "2");
+  await setBalance(E18 + 1000n);
+  await assert.rejects(buy(), (e) => isNoGas(C.explain(e)) && /1 to send/.test(C.explain(e)));
+  await setBalance(E18 - 1n);
+  await assert.rejects(buy(), (e) => isNoGas(C.explain(e)) && /shares cost 1 /.test(C.explain(e)));
+  assert.equal(await nonce(), "0x0");
+  await setBalance(2n * E18); // the control: with room for the gas the same purchase goes through
+  await buy();
+  assert.equal(await C.shareBalance(kit, id, poor), 2n);
 });
 
 test("another contract or an empty address is refused as not this PotKit", async () => {

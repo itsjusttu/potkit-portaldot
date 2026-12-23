@@ -68,6 +68,7 @@ export function Verify({ c }: { c: Ctx }) {
     ? a.event.block === b.event.block ? a.event.logIndex - b.event.logIndex : a.event.block < b.event.block ? -1 : 1
     : a.rank - b.rank) : [];
   const checks: Check[] = r ? [
+    c.kitOk ? { ok: true, k: "PotKit contract", v: "The contract this app was made for" } : { ok: false, k: "Not the official PotKit contract", v: "Whoever deployed this contract can invent its issuers, invoices and payment history. Do not rely on anything shown here." },
     { ok: true, k: "Invoice exists on this contract", v: <>PotKit invoice #{r.id} · {KINDS[r.kind]}</> },
     { ok: null, k: "Issuer", v: r.depositor ? <><Addr a={r.depositor} />. Anyone can create an invoice: check that this address belongs to who you expect.</> : "Not found in the readable event range" },
     { ok: true, k: "Record", v: redeemed ? "Redeemed by the issuer. The storage record was cleared; the figures here come from the event log." : "Live in contract storage" },
@@ -78,7 +79,7 @@ export function Verify({ c }: { c: Ctx }) {
   ] : [];
   const fails = checks.filter((x) => x.ok === false && !x.credit).length;
   const overdueUnpaid = Boolean(r && !redeemed && !paid && r.status === "Overdue");
-  const verdict = !r ? "" : redeemed ? (paid ? "PAID · REDEEMED" : "REDEEMED · UNPAID") : overdueUnpaid ? "OVERDUE · UNPAID" : paid ? "SETTLED" : "OPEN · UNPAID";
+  const verdict = !r ? "" : !c.kitOk ? "NOT OFFICIAL" : redeemed ? (paid ? "PAID · REDEEMED" : "REDEEMED · UNPAID") : overdueUnpaid ? "OVERDUE · UNPAID" : paid ? "SETTLED" : "OPEN · UNPAID";
   const link = r && c.addrs ? `${location.origin}${location.pathname}?kit=${c.addrs.vault}&tab=verify&id=${r.id}` : "";
 
   return (
@@ -142,7 +143,7 @@ export function Verify({ c }: { c: Ctx }) {
               ))}</ul>
             </section>
             <footer className="cert-foot">
-              <div className="cert-contract"><span>CONTRACT</span><Addr a={c.addrs!.vault} label="PotKit · Portaldot V3" /></div>
+              <div className="cert-contract"><span>CONTRACT</span><Addr a={c.addrs!.vault} label={c.kitOk ? "PotKit · Portaldot V3" : "Not the official contract"} /></div>
               <button className="btn" onClick={() => void copy(link, "proof")}><Ico n={copied === "proof" ? "check" : "link"} /> {copied === "proof" ? "Link copied" : "Share proof"}</button>
             </footer>
             {overdueUnpaid && <p className="cert-disclaimer">Past due and unpaid. The contract still accepts purchases of this invoice's shares after the due date; this app hides Buy on overdue listings.</p>}

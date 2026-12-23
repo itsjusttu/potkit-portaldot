@@ -130,7 +130,7 @@ export function Explore({ c }: { c: Ctx }) {
               </tbody>
             </table></div>
           )}
-          {!qq && !issuer && c.rows.length < c.total && Math.min(...c.rows.map((r) => r.id)) > 1 && (
+          {!qq && !issuer && c.rows.length > 0 && c.rows.length < c.total && (
             <button className="btn sm block" onClick={c.loadOlder}>Load older ({c.total - c.rows.length} more)</button>
           )}
         </section>
