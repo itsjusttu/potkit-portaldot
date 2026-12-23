@@ -69,5 +69,5 @@ test("profit after fees: one buy fee per transaction, one claim fee per invoice,
   assert.equal(twoSellers.claimFee, one.claimFee);
   assert.equal(twoSellers.fees - one.fees, one.fees - one.claimFee);
   assert.equal(twoInvoices.fees, 2n * one.fees);
-  assert.deepEqual(afterFees(0n, 0n, 0, 0, rates), { claimFee: 0n, fees: 0n, net: 0n });
+  assert.deepEqual(afterFees(0n, 0n, 0, 0, rates), { gain: 0n, claimFee: 0n, fees: 0n, net: 0n });
 });

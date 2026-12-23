@@ -238,7 +238,7 @@ Every transaction of these runs is in [DEVLOG.md](./DEVLOG.md).
 Requires Node.js 20+.
 ```bash
 npm install
-npm test        # compiles the contract, then runs the suite in test/ (110 tests as of 23 Dec 2026)
+npm test        # compiles the contract, then runs the suite in test/ (112 tests as of 23 Dec 2026)
 npm run dev     # open the URL Vite prints (http://localhost:8080 by default)
 npm run build   # type-check + production build into dist/
 ```

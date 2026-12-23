@@ -12,6 +12,7 @@ import { afterFees, buyNeeds, quickQuote } from "../lib/quote";
 import { NOT_OFFICIAL } from "../lib/kit";
 import { byIssuer, day, IssuerFilter, issuerName, pct, SettleBadge, Term, Why, txBlock, useWatch, WatchBtn } from "./shared";
 import { ReceiptThumb } from "./ReceiptThumb";
+import { displayToken, FeeRows, LossNote } from "./FeeRows";
 import { issuerRecord, recordLabel } from "./insights";
 import { IS_TESTNET, NETWORK, TOKEN } from "../lib/network";
 
@@ -19,7 +20,6 @@ type Card = { l: Listing; r: Row; price: number; face: number; discount: number;
 type Pending = { kind: "list"; row: Row; amount: string; price: string; face: number } | { kind: "buy"; amount: string };
 const whole = (v: string) => /^\d+$/.test(v) && BigInt(v) > 0n;
 const num = (v: number, d = 6) => v.toLocaleString("en-US", { maximumFractionDigits: d });
-const displayToken = (v: bigint, d = 18, places = 4) => num(Number(fmt(v, d)), places);
 export const SkelCards = ({ n = 6 }: { n?: number }) => <div className="lcards" aria-busy="true" aria-label="Loading listings">{Array.from({ length: n }, (_, i) => <div key={i} className="lcard skel-card"><span className="skel w40" /><span className="skel w80 h2" /><span className="skel w60 h3" /><span className="skel w100" /><span className="skel w70" /></div>)}</div>;
 /** wei → tPOT (prices and face values are native tPOT, 18 decimals) */
 const n6 = (v: bigint, d = 18) => Number(v) / 10 ** d;
@@ -116,6 +116,7 @@ export function Trade({ c }: { c: Ctx }) {
   const buyTotal = buyNeeds(buyCost, sel && opensSlot(sel.r.id) ? 1 : 0, 1, NETWORK.costs);
   const buyShort = Boolean(c.account) && c.native !== null && buyValid && c.usdRaw < buyTotal.total;
   const buyPayout = sel ? faceOfShares(sel.r, buyRaw) : 0n;
+  const buyNet = sel?.face && buyValid ? afterFees(buyCost, buyPayout, 1, 1, NETWORK.costs) : null;
   const walletReason = !c.account ? "Connect your wallet to continue." : c.gated ? "Switch to Portaldot V3 before submitting." : c.busy ? "Wait for the current transaction to finish." : "";
   const sellable = c.rows.filter((r) => !r.redeemed && !r.settle.settled && (c.held.get(r.id) ?? 0n) > 0n);
   const sellRow = c.rows.find((r) => r.id === Number(sellId));
@@ -148,7 +149,7 @@ export function Trade({ c }: { c: Ctx }) {
   const quoteCost = quote.reduce((s, x) => s + x.cost, 0n);
   const quotePayout = quote.reduce((s, x) => s + x.payout, 0n);
   const quoteNeeds = buyNeeds(quoteCost, new Set(quote.map((x) => x.item.r.id).filter(opensSlot)).size, quote.length, NETWORK.costs);
-  const quoteNet = afterFees(quoteCost, quotePayout, quote.length, new Set(quote.map((x) => x.item.r.id)).size, NETWORK.costs);
+  const quoteNet = !quote.length ? null : afterFees(quoteCost, quotePayout, quote.length, new Set(quote.map((x) => x.item.r.id)).size, NETWORK.costs);
   const quoteShort = Boolean(c.account) && c.native !== null && quote.length > 0 && c.usdRaw < quoteNeeds.total;
   const noQuote = "No open listing below face value fits this spend amount.";
   const shortText = `Your ${TOKEN} balance does not cover the price, the storage deposit and the network fee.`;
@@ -246,8 +247,8 @@ export function Trade({ c }: { c: Ctx }) {
           <label htmlFor="quick-budget">Spend</label>
           <div className="trade-budget-input"><input id="quick-budget" inputMode="decimal" value={quickBudget} aria-label={`Spend amount in ${TOKEN}`} aria-invalid={Boolean(budgetError)} aria-describedby={budgetError ? "quick-budget-error" : undefined} onChange={(e) => setQuickBudget(e.target.value)} /><span>{TOKEN}</span></div>
           {budgetError && <small id="quick-budget-error" className="field-error" role="alert">{budgetError}</small>}
-          <dl className="facts compact trade-quote-facts">{quote.length > 0 && <CostRows cost={quoteCost} needs={quoteNeeds} />}<div className="you-pay"><dt>Leaves your wallet</dt><dd>{quote.length ? `≈ ${displayToken(quoteNeeds.total, 18, 2)} ${TOKEN}` : "—"}</dd></div><div className="you-get"><dt>You receive</dt><dd>{fmtShares(quoteShares)} {shareUnit(quoteShares)}</dd></div><div><dt>Estimated payout at due</dt><dd>{quote.length ? `${displayToken(quotePayout)} ${TOKEN}` : "—"}</dd></div><div><dt>Claim fee, paid later</dt><dd>{quote.length ? `≈ ${displayToken(quoteNet.claimFee)} ${TOKEN}` : "—"}</dd></div><div><dt>Est. profit after fees</dt><dd className={quoteNet.net < 0n ? "fee-loss neg" : "yield-text"}>{quote.length ? `≈ ${displayToken(quoteNet.net)} ${TOKEN}` : "—"}</dd></div><div><dt>Weighted APR before fees</dt><dd className="yield-text">{quoteApr === null ? "—" : pct(quoteApr)}</dd></div></dl>
-          {quote.length > 0 && quoteNet.net < 0n && <p className="trade-quote-note fee-loss-note" role="status"><b className="fee-loss neg">Loss after fees.</b> Even if paid in full, this purchase loses about {displayToken(-quoteNet.net)} {TOKEN}: buying and claiming cost about {displayToken(quoteNet.fees)} {TOKEN} in network fees, and the shares earn {displayToken(quotePayout - quoteCost)} {TOKEN}.</p>}
+          <dl className="facts compact trade-quote-facts">{quote.length > 0 && <CostRows cost={quoteCost} needs={quoteNeeds} />}<div className="you-pay"><dt>Leaves your wallet</dt><dd>{quote.length ? `≈ ${displayToken(quoteNeeds.total, 18, 2)} ${TOKEN}` : "—"}</dd></div><div className="you-get"><dt>You receive</dt><dd>{fmtShares(quoteShares)} {shareUnit(quoteShares)}</dd></div><div><dt>Estimated payout at due</dt><dd>{quote.length ? `${displayToken(quotePayout)} ${TOKEN}` : "—"}</dd></div><FeeRows after={quoteNet} /><div><dt>Weighted APR before fees</dt><dd className="yield-text">{quoteApr === null ? "—" : pct(quoteApr)}</dd></div></dl>
+          <LossNote after={quoteNet} />
           {quote.length > 0 && <p className="trade-quote-note">{issuer ? "Only the issuer chosen in the filter." : "Includes invoices from any issuer."} Issuers in this quote: {[...new Set(quote.map((q) => issuerName(q.item.r, c.account)))].join(", ")}.</p>}
           {quote.length > 1 && <p className="trade-quote-note">This quote uses {quote.length} listings. Each fill is a separate wallet transaction; if you stop midway, earlier confirmed fills remain.</p>}
           {quoteShort && c.account && (IS_TESTNET ? <FaucetButton account={c.account} compact onFunded={() => void c.refresh()} /> : <FundWithIBridge account={c.account} />)}
@@ -349,7 +350,7 @@ export function Trade({ c }: { c: Ctx }) {
               <div><dt>Price</dt><dd className="num">{sel.price} {TOKEN} / share</dd></div>
               <div><dt>Face / share</dt><dd className="num">{sel.face ? `${sel.face} ${TOKEN}` : "no terms"}</dd></div>
               <div><dt><Term k="discount">Discount</Term></dt><dd className="num pos">{sel.face ? pct(sel.discount) : "—"}</dd></div>
-              <div><dt><Term k="apr">Est. APR</Term></dt><dd className="num">{sel.apr !== null ? <><span className="yield-text">{pct(sel.apr)}</span> <small className="muted">estimate, not promised</small></> : "—"}</dd></div>
+              <div><dt><Term k="apr">Est. APR</Term></dt><dd className="num">{sel.apr !== null ? <><span className="yield-text">{pct(sel.apr)}</span> <small className="muted">estimate before fees, not promised</small></> : "—"}</dd></div>
               <div><dt>Due</dt><dd>{sel.r.dueDate ? day(sel.r.dueDate) : "—"}</dd></div>
               <div><dt>Available</dt><dd className="num">{fmtShares(sel.l.remaining)} of {fmtShares(issuedSupply(sel.r))} issued</dd></div>
               <div><dt><Term k="issuer">Issuer</Term></dt><dd>{sel.r.depositor.toLowerCase() === c.account.toLowerCase() ? "You" : <Addr a={sel.r.depositor} />}</dd></div>
@@ -372,9 +373,10 @@ export function Trade({ c }: { c: Ctx }) {
                   <div className="you-pay"><dt>Leaves your wallet</dt><dd className="num">{buyValid ? `≈ ${displayToken(buyTotal.total, 18, 2)} ${TOKEN}` : "—"}</dd></div>
                   <div className="you-get"><dt>You receive now</dt><dd className="num">{buyValid ? `${buyAmount} shares of #${sel.r.id}` : "—"}</dd></div>
                   <div><dt>Payout if fully paid</dt><dd className="num">{sel.face && buyValid ? `${fmt(buyPayout, 18)} ${TOKEN}` : "—"}</dd></div>
-                  <div><dt>Estimated spread</dt><dd className="num pos">{sel.face && buyValid ? `${fmt(buyPayout - buyCost, 18)} ${TOKEN}` : "—"}</dd></div>
+                  <FeeRows after={buyNet} num="num" />
                   <div><dt>Your {TOKEN}</dt><dd className="num" title={c.usdBal || undefined}>{c.native === null ? "—" : `${num(Number(c.native) / 1e18, 4)} ${TOKEN}`}</dd></div>
                 </dl>
+                <LossNote after={buyNet} />
                 {buyShort && c.account && (
                   IS_TESTNET ? <FaucetButton account={c.account} compact onFunded={() => void c.refresh()} /> : <FundWithIBridge account={c.account} />
                 )}
