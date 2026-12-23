@@ -9,6 +9,8 @@ export type NetworkCosts = {
   slot: number;
   /** gas fee of one purchase, without the deposit */
   buyFee: number;
+  /** gas fee of one claim, without the returned deposit */
+  claimFee: number;
   /** size of PotKit's runtime code */
   bytes: number;
   /** deploying PotKit */

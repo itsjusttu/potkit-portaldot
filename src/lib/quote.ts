@@ -38,3 +38,11 @@ export function buyNeeds(cost: bigint, newInvoices: number, transactions: number
   const deposit = wei(rates.slot) * BigInt(newInvoices), fee = wei(rates.buyFee) * BigInt(transactions);
   return { deposit, fee, total: cost + deposit + fee };
 }
+
+/** What is left of a purchase if its invoices are paid in full: payout minus price, the fee of each buy transaction and the fee
+ *  of one claim per invoice. A small purchase can earn less than those fees, so `net` can be negative. The storage deposit is
+ *  not in it: it comes back with the claim. */
+export function afterFees(cost: bigint, payout: bigint, transactions: number, invoices: number, rates: { buyFee: number; claimFee: number }) {
+  const claimFee = wei(rates.claimFee) * BigInt(invoices), fees = wei(rates.buyFee) * BigInt(transactions) + claimFee;
+  return { claimFee, fees, net: payout - cost - fees };
+}

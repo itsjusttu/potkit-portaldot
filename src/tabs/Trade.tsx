@@ -8,7 +8,7 @@ import { Addr, Drawer, Empty, Ico, toast } from "../AppUi";
 import { daysTo, faceOfShares, faceShare, issuedSupply, type Ctx } from "./ctx";
 import { isUserRejected } from "../lib/txerrors";
 import { exceedsDecimals } from "../lib/settlecheck";
-import { buyNeeds, quickQuote } from "../lib/quote";
+import { afterFees, buyNeeds, quickQuote } from "../lib/quote";
 import { NOT_OFFICIAL } from "../lib/kit";
 import { byIssuer, day, IssuerFilter, issuerName, pct, SettleBadge, Term, Why, txBlock, useWatch, WatchBtn } from "./shared";
 import { ReceiptThumb } from "./ReceiptThumb";
@@ -148,6 +148,7 @@ export function Trade({ c }: { c: Ctx }) {
   const quoteCost = quote.reduce((s, x) => s + x.cost, 0n);
   const quotePayout = quote.reduce((s, x) => s + x.payout, 0n);
   const quoteNeeds = buyNeeds(quoteCost, new Set(quote.map((x) => x.item.r.id).filter(opensSlot)).size, quote.length, NETWORK.costs);
+  const quoteNet = afterFees(quoteCost, quotePayout, quote.length, new Set(quote.map((x) => x.item.r.id)).size, NETWORK.costs);
   const quoteShort = Boolean(c.account) && c.native !== null && quote.length > 0 && c.usdRaw < quoteNeeds.total;
   const noQuote = "No open listing below face value fits this spend amount.";
   const shortText = `Your ${TOKEN} balance does not cover the price, the storage deposit and the network fee.`;
@@ -245,7 +246,8 @@ export function Trade({ c }: { c: Ctx }) {
           <label htmlFor="quick-budget">Spend</label>
           <div className="trade-budget-input"><input id="quick-budget" inputMode="decimal" value={quickBudget} aria-label={`Spend amount in ${TOKEN}`} aria-invalid={Boolean(budgetError)} aria-describedby={budgetError ? "quick-budget-error" : undefined} onChange={(e) => setQuickBudget(e.target.value)} /><span>{TOKEN}</span></div>
           {budgetError && <small id="quick-budget-error" className="field-error" role="alert">{budgetError}</small>}
-          <dl className="facts compact trade-quote-facts">{quote.length > 0 && <CostRows cost={quoteCost} needs={quoteNeeds} />}<div className="you-pay"><dt>Leaves your wallet</dt><dd>{quote.length ? `≈ ${displayToken(quoteNeeds.total, 18, 2)} ${TOKEN}` : "—"}</dd></div><div className="you-get"><dt>You receive</dt><dd>{fmtShares(quoteShares)} {shareUnit(quoteShares)}</dd></div><div><dt>Estimated payout at due</dt><dd>{quote.length ? `${displayToken(quotePayout)} ${TOKEN}` : "—"}</dd></div><div><dt>Estimated profit</dt><dd className={quotePayout >= quoteCost ? "yield-text" : "negative-text"}>{quote.length ? `${displayToken(quotePayout - quoteCost)} ${TOKEN}` : "—"}</dd></div><div><dt>Weighted APR</dt><dd className="yield-text">{quoteApr === null ? "—" : pct(quoteApr)}</dd></div></dl>
+          <dl className="facts compact trade-quote-facts">{quote.length > 0 && <CostRows cost={quoteCost} needs={quoteNeeds} />}<div className="you-pay"><dt>Leaves your wallet</dt><dd>{quote.length ? `≈ ${displayToken(quoteNeeds.total, 18, 2)} ${TOKEN}` : "—"}</dd></div><div className="you-get"><dt>You receive</dt><dd>{fmtShares(quoteShares)} {shareUnit(quoteShares)}</dd></div><div><dt>Estimated payout at due</dt><dd>{quote.length ? `${displayToken(quotePayout)} ${TOKEN}` : "—"}</dd></div><div><dt>Claim fee, paid later</dt><dd>{quote.length ? `≈ ${displayToken(quoteNet.claimFee)} ${TOKEN}` : "—"}</dd></div><div><dt>Est. profit after fees</dt><dd className={quoteNet.net < 0n ? "fee-loss neg" : "yield-text"}>{quote.length ? `≈ ${displayToken(quoteNet.net)} ${TOKEN}` : "—"}</dd></div><div><dt>Weighted APR before fees</dt><dd className="yield-text">{quoteApr === null ? "—" : pct(quoteApr)}</dd></div></dl>
+          {quote.length > 0 && quoteNet.net < 0n && <p className="trade-quote-note fee-loss-note" role="status"><b className="fee-loss neg">Loss after fees.</b> Even if paid in full, this purchase loses about {displayToken(-quoteNet.net)} {TOKEN}: buying and claiming cost about {displayToken(quoteNet.fees)} {TOKEN} in network fees, and the shares earn {displayToken(quotePayout - quoteCost)} {TOKEN}.</p>}
           {quote.length > 0 && <p className="trade-quote-note">{issuer ? "Only the issuer chosen in the filter." : "Includes invoices from any issuer."} Issuers in this quote: {[...new Set(quote.map((q) => issuerName(q.item.r, c.account)))].join(", ")}.</p>}
           {quote.length > 1 && <p className="trade-quote-note">This quote uses {quote.length} listings. Each fill is a separate wallet transaction; if you stop midway, earlier confirmed fills remain.</p>}
           {quoteShort && c.account && (IS_TESTNET ? <FaucetButton account={c.account} compact onFunded={() => void c.refresh()} /> : <FundWithIBridge account={c.account} />)}

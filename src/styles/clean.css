@@ -149,6 +149,8 @@ html[data-route="app"]:not([data-theme="light"]) .shell :is(.tip, .nogas, .netba
 
 /* not the official contract: stays in the page, so it never covers the sticky wrong-network bar */
 html[data-route="app"] .shell .netbar.kitbar { position: static; flex-wrap: wrap; border-left: 3px solid var(--st-late) !important; }
+html[data-route="app"] .shell .fee-loss { color: var(--st-late) !important; }
+html[data-route="app"] .shell .fee-loss-note { border-left: 3px solid var(--st-late) !important; }
 html[data-route="app"] .shell .kitbar > span { flex: 1 1 20rem; min-width: 0; line-height: 1.55; }
 
 /* Verify: quick picks from the loaded receipts while nothing has been looked up */
