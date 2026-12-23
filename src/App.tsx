@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Address } from "viem";
 import { DEFAULTS } from "./config";
-import { appShareUrl, homeUrl, isAppHost } from "./routes";
+import { appShareUrl, homeUrl, isAppHost, kitQuery } from "./routes";
 import { WalletButton, WalletModal } from "./WalletUi";
 import { TxStatus } from "./TxStatus";
 import { selected } from "./lib/wallets";
@@ -95,13 +95,15 @@ function initialAddrs(): { a: Addrs | null; shared: boolean } {
   // ?kit=0x… (older links: ?vault= / ?receipt= — all the same contract now)
   const fromUrl = addr(q.get("kit") ?? "") || addr(q.get("vault") ?? "") || addr(q.get("receipt") ?? "");
   if (fromUrl) return { a: kitAddrs(fromUrl), shared: true };
+  // links to the official contract do not name it, so an address without one must open that contract, whatever this browser saved
+  const official = addr(DEFAULTS.kit);
+  if (official) return { a: kitAddrs(official), shared: true };
   try {
     const saved = JSON.parse(localStorage.getItem(STORE) ?? "{}");
     const k = addr(saved.vault ?? "");
     if (k) return { a: kitAddrs(k), shared: false };
   } catch { /* ignore corrupt storage */ }
-  const k = addr(DEFAULTS.kit);
-  return k ? { a: kitAddrs(k), shared: true } : { a: null, shared: false };
+  return { a: null, shared: false };
 }
 
 const TITLES: Record<Tab, [string, string]> = {
@@ -294,14 +296,14 @@ export function App() {
   const ready = () => { if (!account) throw new Error("Connect your wallet first."); if (!chainOk) throw new Error("Switch your wallet to Portaldot V3 first."); return account; };
   const readyToPay = () => { if (!kitOk) throw new Error(NOT_OFFICIAL); return ready(); };
   const gated = wallet.status === "wrong-network";
-  const judgeLink = addrs ? appShareUrl(`?kit=${addrs.vault}`) : "";
+  const shareLink = (query = "") => addrs ? appShareUrl(kitQuery(addrs.vault, query)) : "";
   const usdRaw = native ?? 0n;
   const usdBal = native === null ? "" : `${fmt(native, 18)} ${PAY_SYMBOL}`;
   const openPay = (id: number) => setPayFor(id);
 
   const c: Ctx = {
     account, chainOk, gated, busy, phase, addrs, setAddrs, shared, usd, market, rows, held, claims, listings, events, eventsLoading, loading, eventsOk, total, loadOlder, ensureRow, kitOk, readyToPay, saveStep, resetDeployment,
-    usdBal, usdRaw, native, nativeLoading, nativeError, log, note, run, ready, refresh, setTab, connect: connectWallet, judgeLink,
+    usdBal, usdRaw, native, nativeLoading, nativeError, log, note, run, ready, refresh, setTab, connect: connectWallet, shareLink,
     walletName: selected()?.name ?? "Wallet", openPay, param: (k) => params[k] ?? "", switchNetwork: switchNet,
   };
 
@@ -407,7 +409,7 @@ export function App() {
           <div className="netbar kitbar" role="alert">
             <Ico n="shield" />
             <span><b>Not the official PotKit contract.</b> Whoever deployed the one this link opened can invent its issuers, invoices and payment history, so buying and paying are switched off here. Opened: <Addr a={addrs.vault} /> Official: <Addr a={OFFICIAL_KIT} /></span>
-            <a className="btn sm primary" href={appShareUrl(`?kit=${OFFICIAL_KIT}`)}>Open the official contract</a>
+            <a className="btn sm primary" href={appShareUrl(kitQuery(OFFICIAL_KIT))}>Open the official contract</a>
           </div>
         )}
 
@@ -421,7 +423,7 @@ export function App() {
             <span><i className={addrs ? "status-dot ready" : "status-dot"} />{addrs ? "Deployment loaded" : "No deployment"}</span>
             <span>{account ? "Wallet connected" : "Read-only mode"}</span>
           </div>
-          {tab === "explore" && addrs && <button className="btn sm ph-act" onClick={() => void navigator.clipboard?.writeText(judgeLink).then(() => toast({ kind: "ok", title: "Deployment link copied", detail: "Opens this contract." })).catch(() => toast({ kind: "err", title: "Copy failed", detail: "Your browser could not access the clipboard." }))}><Ico n="link" /> Copy deployment link</button>}
+          {tab === "explore" && addrs && <button className="btn sm ph-act" onClick={() => void navigator.clipboard?.writeText(shareLink()).then(() => toast({ kind: "ok", title: "Deployment link copied", detail: "Opens this contract." })).catch(() => toast({ kind: "err", title: "Copy failed", detail: "Your browser could not access the clipboard." }))}><Ico n="link" /> Copy deployment link</button>}
           {tab === "issue" && <div className="quick-route"><span><i>01</i> Connect wallet</span><b>→</b><span><i>02</i> Check Portaldot &amp; gas</span><b>→</b><span><i>03</i> Create an invoice</span>{!account ? <button onClick={connectWallet}>Connect wallet <Ico n="arrow" /></button> : <a href="#wizard">Start issuing <Ico n="arrow" /></a>}</div>}
         </div>
 

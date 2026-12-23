@@ -159,7 +159,7 @@ The network is read from **one table**, `src/lib/netconfig.js`, by the app, `api
 | Storage deposit | 0.012 per byte, 0.03 per item | the same |
 | PotKit address | `0xE0b17AcE5FF16565C30e08d41667c528478F322A` (D) | `0x3c26351Ad8b9DC7Bb4F837c5B921879C35e20fb7` (D) |
 
-The app reads the contract from `?kit=0x…` in the address, else `VITE_KIT`, else (mainnet only) the network table's `kit`. When a link opens any other contract, the app says so on every page and switches buying and paying off: the deployer of such a contract can invent its history. The landing page reads the table's `kit`, else `VITE_KIT`. An entry that lacks its chain id or RPC makes the app and the functions stop with a message naming what is missing. Testnet wording ("test tokens", "no real value") is shown only on the testnet; on mainnet the app says that the software is unaudited and the funds are real.
+The app reads the contract from `?kit=0x…` in the address, else `VITE_KIT`, else (mainnet only) the network table's `kit`. Links the site makes name the contract only when it is not the one the app opens by itself, and an old `?kit=` link to that one is shortened in the address bar. When a link opens any other contract, the app says so on every page and switches buying and paying off: the deployer of such a contract can invent its history. The landing page reads the table's `kit`, else `VITE_KIT`. An entry that lacks its chain id or RPC makes the app and the functions stop with a message naming what is missing. Testnet wording ("test tokens", "no real value") is shown only on the testnet; on mainnet the app says that the software is unaudited and the funds are real.
 
 ### Checked on the mainnet RPC (read-only, 18 Dec 2026)
 | What | Result |
@@ -238,7 +238,7 @@ Every transaction of these runs is in [DEVLOG.md](./DEVLOG.md).
 Requires Node.js 20+.
 ```bash
 npm install
-npm test        # compiles the contract, then runs the suite in test/ (112 tests as of 23 Dec 2026)
+npm test        # compiles the contract, then runs the suite in test/ (118 tests as of 24 Dec 2026)
 npm run dev     # open the URL Vite prints (http://localhost:8080 by default)
 npm run build   # type-check + production build into dist/
 ```

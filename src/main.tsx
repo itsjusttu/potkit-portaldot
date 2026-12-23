@@ -1,6 +1,6 @@
 import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
-import { docRoute, isAppRoute, migrateHashRoute } from "./routes";
+import { cleanAddress, docRoute, isAppRoute, migrateHashRoute } from "./routes";
 import { privyOn } from "./lib/privyBus";
 import "./theme-tokens.css";
 import "./styles/tokens.css";
@@ -28,6 +28,7 @@ import "./styles/brand.css";
 import "./styles/clean.css";
 
 migrateHashRoute();
+cleanAddress();
 const app = isAppRoute();
 document.documentElement.dataset.route = app ? "app" : "landing";
 // the app is light by default; dark is an optional switch remembered per browser, and the landing ignores it

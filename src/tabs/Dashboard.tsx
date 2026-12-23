@@ -120,7 +120,7 @@ export function Dashboard({ c }: { c: Ctx }) {
                 <span className="nv-row-status"><SettleBadge r={r} terms={false} /></span>
                 <span className="nv-row-v num">{faceValueOf(r) ? `${fmt(faceValueOf(r), r.settle.decimals)} ${TOKEN}` : "—"}</span>
                 <span className="nv-row-act">
-                  {!r.settle.settled && <button type="button" className="nv-round" aria-label={`Copy pay link for invoice ${r.id}`} title="Copy pay link for the debtor" onClick={() => void navigator.clipboard?.writeText(`${c.judgeLink}&tab=pay&id=${r.id}`).then(() => toast({ kind: "ok", title: "Pay link copied", detail: "Send it to the debtor. They can acknowledge and pay from it." })).catch(() => toast({ kind: "err", title: "Copy failed", detail: "Your browser blocked the clipboard." }))}><Ico n="link" size={15} /></button>}
+                  {!r.settle.settled && <button type="button" className="nv-round" aria-label={`Copy pay link for invoice ${r.id}`} title="Copy pay link for the debtor" onClick={() => void navigator.clipboard?.writeText(c.shareLink(`tab=pay&id=${r.id}`)).then(() => toast({ kind: "ok", title: "Pay link copied", detail: "Send it to the debtor. They can acknowledge and pay from it." })).catch(() => toast({ kind: "err", title: "Copy failed", detail: "Your browser blocked the clipboard." }))}><Ico n="link" size={15} /></button>}
                   <button type="button" className="nv-round" aria-label={`Verify invoice ${r.id}`} title="Verify" onClick={() => c.setTab("verify", { id: String(r.id) })}><Ico n="shield" size={15} /></button>
                   <button type="button" className="btn sm" onClick={() => go(r)}>{nx.label}</button>
                 </span>

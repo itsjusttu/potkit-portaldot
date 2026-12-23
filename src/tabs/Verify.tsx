@@ -6,6 +6,7 @@ import { NETWORK } from "../lib/network";
 import { Addr, Ico } from "../AppUi";
 import { type Ctx } from "./ctx";
 import { blockUrl, day } from "./shared";
+import { kitQuery } from "../routes";
 import { readReceiptHistory, settlementPayer } from "./receipt-history";
 
 /** `credit` marks a row about the debtor's payment: an unpaid, overdue invoice is a credit status, not a failed verification. */
@@ -80,7 +81,7 @@ export function Verify({ c }: { c: Ctx }) {
   const fails = checks.filter((x) => x.ok === false && !x.credit).length;
   const overdueUnpaid = Boolean(r && !redeemed && !paid && r.status === "Overdue");
   const verdict = !r ? "" : !c.kitOk ? "NOT OFFICIAL" : redeemed ? (paid ? "PAID · REDEEMED" : "REDEEMED · UNPAID") : overdueUnpaid ? "OVERDUE · UNPAID" : paid ? "SETTLED" : "OPEN · UNPAID";
-  const link = r && c.addrs ? `${location.origin}${location.pathname}?kit=${c.addrs.vault}&tab=verify&id=${r.id}` : "";
+  const link = r && c.addrs ? `${location.origin}${location.pathname}${kitQuery(c.addrs.vault, `tab=verify&id=${r.id}`)}` : "";
 
   return (
     <div className="verify">

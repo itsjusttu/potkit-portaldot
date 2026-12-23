@@ -23,7 +23,9 @@ export type Ctx = {
   usdBal: string; usdRaw: bigint; native: bigint | null; nativeLoading: boolean; nativeError: boolean;
   log: Log[]; note: (action: string, detail: string, hash?: Hash) => void;
   run: (label: string, job: () => Promise<void>) => Promise<void>; ready: () => Address; refresh: () => Promise<void>;
-  setTab: (t: Tab, params?: Record<string, string>) => void; connect: () => void; judgeLink: string;
+  setTab: (t: Tab, params?: Record<string, string>) => void; connect: () => void;
+  /** absolute link into the app on the loaded contract, e.g. shareLink("tab=pay&id=1"); it names the contract only when that is not the official one */
+  shareLink: (query?: string) => string;
   switchNetwork: () => void;
   walletName: string; openPay: (id: number) => void; param: (k: string) => string;
 };

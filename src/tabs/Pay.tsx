@@ -37,11 +37,11 @@ export function Pay({ c }: { c: Ctx }) {
     return () => { live = false; };
   }, [ack?.sig, ack?.by, r?.id, r?.settle.faceValue, r?.dueDate, r?.note, c.addrs?.vault]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const link = (extra = "") => `${c.judgeLink}&tab=pay&id=${id}${extra}`;
+  const link = (extra = "") => c.shareLink(`tab=pay&id=${id}${extra}`);
   const copy = (text: string, what: string) => void navigator.clipboard?.writeText(text).then(() => toast({ kind: "ok", title: `${what} copied`, detail: "Paste it into a message to the other party." })).catch(() => toast({ kind: "err", title: "Copy failed", detail: text }));
   const head = <header className="pay-head"><h1>Pay invoice{Number.isFinite(id) && id > 0 ? ` #${id}` : ""}</h1><p className="muted">A payment page for the debtor. Paying settles the invoice on-chain and every share holder can then claim their part.</p></header>;
 
-  if (!c.addrs) return <div className="pay">{head}<Empty icon="⇄" title="No PotKit deployment loaded" body="Open the full pay link you received; it names the PotKit contract." /></div>;
+  if (!c.addrs) return <div className="pay">{head}<Empty icon="⇄" title="No PotKit deployment loaded" body="Open the full pay link you received." /></div>;
   if (!(id > 0)) return <div className="pay">{head}<Empty icon="▤" title="No invoice in this link" body="A pay link ends with &id= and the invoice number. Ask the issuer for the full link."><button className="btn sm" onClick={() => c.setTab("verify")}>Look up an invoice</button></Empty></div>;
   if (c.loading || (!r && lookup === "reading")) return <div className="pay">{head}<p className="muted" role="status">Reading invoice #{id} from Portaldot…</p></div>;
   if (!r) return <div className="pay">{head}<Empty icon="▤" title={lookup === "failed" ? `Could not read invoice #${id}` : `Invoice #${id} does not exist`} body={lookup === "failed" ? "The Portaldot node did not answer. Check your connection and reload." : "This contract has no invoice with that number. Check the link with the issuer."}><button className="btn sm" onClick={() => c.setTab("verify", { id: String(id) })}>Verify #{id}</button></Empty></div>;

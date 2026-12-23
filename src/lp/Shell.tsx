@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { L, app, ext, page } from "../docs/Chrome";
 import { MegaNav, type MegaMenu } from "./Mega";
 import { KIT } from "./useLive";
+import { kitQuery } from "../routes";
 import { IS_TESTNET, NETWORK, TOKEN } from "../lib/network";
 import "../styles/brand.css";
 import "./lp.css";
@@ -16,13 +17,13 @@ export const EVIDENCE = REPO + (IS_TESTNET ? "#testnet-evidence" : "#networks");
 export const RPC = NETWORK.rpcUrls[0]!; // VITE_RPC_URL, default the public V3 testnet RPC
 export const shortAddr = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
-/** Links that keep a judge's `?kit=` parameters; `tab("verify", "&id=1")` is a deep link into the app. */
+/** Links that keep a judge's `?kit=` parameters (main.tsx has already removed one that names the official contract); `tab("verify", "&id=1")` is a deep link into the app. */
 export function useLinks() {
   const judge = new URLSearchParams(location.search);
   const hasJudge = ["kit", "vault", "receipt"].some((k) => judge.has(k));
-  // always name the contract: a build without VITE_KIT (a local clone) would otherwise open an app with no market
-  const launch = app(hasJudge ? location.search : KIT ? `?kit=${KIT}` : "");
-  const tab = (t: string, extra = "") => app(`?${hasJudge ? `${location.search.slice(1)}&` : KIT ? `kit=${KIT}&` : ""}tab=${t}${extra}`);
+  // kitQuery names the contract only when the app would not open it by itself: a build without VITE_KIT (a local clone) has no market otherwise
+  const launch = app(hasJudge ? location.search : kitQuery(KIT));
+  const tab = (t: string, extra = "") => app(hasJudge ? `${location.search}&tab=${t}${extra}` : kitQuery(KIT, `tab=${t}${extra}`));
   return { hasJudge, launch, tab };
 }
 

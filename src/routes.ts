@@ -1,5 +1,6 @@
 // Path routing. '/' = landing, '/app' = dApp. On an `app.` subdomain the dApp is served at '/'.
-import { deploymentSearch } from "./lib/params";
+import { DEFAULTS } from "./config";
+import { deploymentSearch, dropKit, kitSearch } from "./lib/params";
 export const isAppHost = () => window.location.hostname.startsWith("app.");
 /** Landing doc pages (SPA routes, served by the vercel.json catch-all rewrite). */
 export const DOC_ROUTES = ["/help", "/how-it-works", "/protocol", "/security"];
@@ -17,14 +18,16 @@ export const appUrl = (search = window.location.search) => {
   if (APP_ORIGIN && !isLocal()) return `${APP_ORIGIN}/${query}`;
   return `/app${query}`;
 };
+/** Query of a link into the app on `kit`; the contract is named only when it is not the one this build opens by itself. */
+export const kitQuery = (kit: string, query = "") => kitSearch(kit, DEFAULTS.kit, query);
 /** Absolute dApp link for sharing (judge link). */
 export const appShareUrl = (search: string) => APP_ORIGIN ? `${APP_ORIGIN}/${search}` : `${((import.meta.env.VITE_SITE_URL as string | undefined) || window.location.origin).replace(/\/$/, "")}/app${search}`;
 /** Shareable public issuer profile. Public pages show chain-derived data; local profile edits stay in the owner's browser. */
-export const profileShareUrl = (address: string, kit?: string) => APP_ORIGIN
-  ? `${APP_ORIGIN}/profile/${address}${kit ? `?kit=${encodeURIComponent(kit)}` : ""}`
+export const profileShareUrl = (address: string, kit = "") => APP_ORIGIN
+  ? `${APP_ORIGIN}/profile/${address}${kitQuery(kit)}`
   : isAppHost()
-    ? `${window.location.origin}/profile/${address}${kit ? `?kit=${encodeURIComponent(kit)}` : ""}`
-    : `${window.location.origin}/app?profile=${encodeURIComponent(address)}${kit ? `&kit=${encodeURIComponent(kit)}` : ""}`;
+    ? `${window.location.origin}/profile/${address}${kitQuery(kit)}`
+    : `${window.location.origin}/app${kitQuery(kit, `profile=${encodeURIComponent(address)}`)}`;
 /** URL of the landing page. On app.<domain> it points to the bare domain. */
 export const homeUrl = () => {
   const { hostname, protocol, port, search } = window.location;
@@ -32,6 +35,12 @@ export const homeUrl = () => {
   if (!isAppHost()) return `/${keep}`;
   return `${protocol}//${hostname.slice(4)}${port ? `:${port}` : ""}/${keep}`;
 };
+/** Takes "?kit=" out of the address bar when it names the contract this build opens anyway (old links). Runs before the first render,
+ *  so every link built from the current address is short too. */
+export function cleanAddress() {
+  const { pathname, search, hash } = window.location, next = dropKit(search, DEFAULTS.kit);
+  if (next !== search) history.replaceState(history.state, "", `${pathname}${next}${hash}`);
+}
 /** Backward compat: old '#/app' links → '/app?…' (query preserved). Returns true if it redirected in-place. */
 export function migrateHashRoute() {
   if (window.location.hash.startsWith("#/app")) {
