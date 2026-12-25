@@ -8,6 +8,7 @@ import { blockUrl, download, fmtDate, fmtDay } from "./shared";
 import { toCsv } from "./insights";
 import { NETWORK, TOKEN } from "../lib/network";
 import { walletTxsFor, type WalletTx } from "../lib/walletLog";
+import { ownLog } from "../lib/localLog";
 
 type Item = { key: string; t: number; block?: bigint; approx?: boolean; icon: string; tone: string; title: string; detail: string; money?: string; hash?: string; src: "chain" | "local" | "wallet"; status?: WalletTx["status"] };
 const NOT_SHARED = "Shared charts, totals and other people's views don't include Portaldot Wallet actions yet.";
@@ -55,7 +56,7 @@ export function History({ c }: { c: Ctx }) {
   });
   const seen = new Set([...chainItems, ...signed].map((x) => x.hash));
   const localDeployHashes = new Set<string>();
-  const localItems: Item[] = c.log.filter((l) => {
+  const localItems: Item[] = ownLog(c.log, me).filter((l) => {
     if (l.hash && seen.has(l.hash)) return false;
     const isDeploy = /deploy/i.test(l.action);
     if (isDeploy && l.hash) {
@@ -78,7 +79,7 @@ export function History({ c }: { c: Ctx }) {
       <section className="history-intro"><div><p className="kicker">Wallet activity · Portaldot V3</p><h1>History</h1><p>Chain events found in the scanned range and actions saved in this browser, newest first.</p></div><div className="chips" role="group" aria-label="Filter activity">{([["all", "All"], ["mint", "Issue"], ["trade", "Trade"], ["settle", "Settle"], ["claim", "Claim"]] as const).map(([key, label]) => <button key={key} className={`chip ${filter === key ? "on" : ""}`} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>)}</div></section>
       {unavailable && <p className="banner" role="status">History unavailable for part of the block range: the RPC refused some event queries, so this list may be incomplete.</p>}
       {note}
-      <div className="history-tools"><div><b>{chainItems.length} on-chain events{signed.length ? ` · ${signed.length} signed with Portaldot Wallet` : ""}</b><p className="muted small">For {short(me)} in the scanned range{c.eventsLoading ? " · updating…" : ""}</p></div><div className="row"><button type="button" className="btn sm" onClick={() => download(`potkit-history-${me.slice(0, 8)}.csv`, toCsv(["date", "type", "activity", "detail", "amount", "status", "transaction"], visible.map((it) => [it.t ? new Date(it.t).toISOString() : "", kindLabel[it.tone] ?? "Activity", it.title, it.detail, it.money ?? "", statusOf(it)[0], it.hash ?? ""])), "text/csv")}><Ico n="copy" /> Export CSV</button><button type="button" className="btn sm" onClick={() => c.setTab("verify")}>Look up an invoice</button></div></div>
+      <div className="history-tools"><div><b>{signed.length ? `${all.length} ${all.length === 1 ? "entry" : "entries"}` : `${chainItems.length} on-chain events`}</b><p className="muted small">For {short(me)} in the scanned range{c.eventsLoading ? " · updating…" : ""}{signed.length ? `. ${chainItems.length} read from contract events, ${signed.length} signed with Portaldot Wallet. Those are on chain too, but leave no contract event, so they are listed from this browser's record.` : ""}</p></div><div className="row"><button type="button" className="btn sm" onClick={() => download(`potkit-history-${me.slice(0, 8)}.csv`, toCsv(["date", "type", "activity", "detail", "amount", "status", "transaction"], visible.map((it) => [it.t ? new Date(it.t).toISOString() : "", kindLabel[it.tone] ?? "Activity", it.title, it.detail, it.money ?? "", statusOf(it)[0], it.hash ?? ""])), "text/csv")}><Ico n="copy" /> Export CSV</button><button type="button" className="btn sm" onClick={() => c.setTab("verify")}>Look up an invoice</button></div></div>
       {!visible.length && <Empty icon="◷" title="No events in this filter" body="Choose another activity type to see more of this wallet's timeline." />}
       {!!visible.length && <section className="history-table" role="table" aria-label="Wallet activity">
         <div className="history-row history-row-head" role="row"><span role="columnheader">Date</span><span role="columnheader">Type</span><span role="columnheader">Activity</span><span role="columnheader">Amount</span><span role="columnheader">Status</span><span role="columnheader">Transaction</span></div>

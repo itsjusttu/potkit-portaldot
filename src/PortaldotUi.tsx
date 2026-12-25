@@ -96,7 +96,7 @@ export function SignDialog() {
       {s && <>
         {(s.step === "done" || s.step === "failed") && <div className="tags"><span className={`tag ${s.step === "done" ? "paid" : "bad"}`}>{s.step === "done" ? "Confirmed" : "Failed"}</span></div>}
         {s.step === "failed" && <p role="alert">{s.error}</p>}
-        <Figures r={s.review} />
+        {s.review && <Figures r={s.review} />}
         {s.step === "review" && <>
           <p className="muted">Portaldot Wallet may show only raw data, so check the figures here. PotKit does not verify the invoice behind a payment or purchase, and a payment cannot be taken back.</p>
           <div className="row confirm-acts">

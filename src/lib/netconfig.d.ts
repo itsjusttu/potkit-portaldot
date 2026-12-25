@@ -11,6 +11,8 @@ export type NetworkCosts = {
   buyFee: number;
   /** gas fee of one claim, without the returned deposit */
   claimFee: number;
+  /** the same two fees when Portaldot Wallet signs */
+  portaldot: { buyFee: number; claimFee: number };
   /** size of PotKit's runtime code */
   bytes: number;
   /** deploying PotKit */

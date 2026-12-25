@@ -26,7 +26,7 @@ export type Call = {
   refused: string;
 };
 export type Sent = { hash: Hex; block: number; fee?: bigint };
-export type Progress = (e: { hash: Hex; state: "pending" | "slow" | "confirmed" | "failed" }) => void;
+export type Progress = (e: { hash: Hex; state: "pending" | "slow" | "confirmed" | "failed"; block?: number }) => void;
 type Quote = { tx: SubmittableExtrinsic<"promise">; planck: bigint; deposit: bigint; refund: bigint; maxDeposit: bigint; fee: bigint; error: string; reverted: boolean };
 /** Injected in tests. */
 export type Io = {
@@ -159,12 +159,12 @@ export async function sendWithPortaldot(call: Call, progress: Progress = () => {
     const fee = paid ? BigInt((paid.event.data as unknown as { toString(): string }[])[1]!.toString()) : undefined;
     if (done.dispatchError) throw new Error(`The transaction failed on-chain (${moduleError(api, done.dispatchError)}). Only the network fee was charged.`);
     signProgress({ step: "done", block: block!, paidFee: fee });
-    progress({ hash, state: "confirmed" });
+    progress({ hash, state: "confirmed", block: block! });
     return { hash, block: block!, fee };
   } catch (e) {
     const message = (e as Error)?.message ?? String(e);
     signProgress({ step: "failed", error: message, block });
-    progress({ hash, state: "failed" });
+    progress({ hash, state: "failed", ...(block === undefined ? {} : { block }) });
     throw Object.assign(new Error(message), { hash, block });
   }
 }

@@ -8,7 +8,7 @@ import { Addr, Drawer, Empty, Ico, toast } from "../AppUi";
 import { daysTo, faceOfShares, faceShare, issuedSupply, type Ctx } from "./ctx";
 import { isUserRejected } from "../lib/txerrors";
 import { exceedsDecimals } from "../lib/settlecheck";
-import { afterFees, buyNeeds, quickQuote } from "../lib/quote";
+import { afterFees, buyNeeds, quickQuote, walletRates } from "../lib/quote";
 import { NOT_OFFICIAL } from "../lib/kit";
 import { byIssuer, day, IssuerFilter, issuerName, pct, SettleBadge, Term, Why, txBlock, useWatch, WatchBtn } from "./shared";
 import { ReceiptThumb } from "./ReceiptThumb";
@@ -33,11 +33,11 @@ function Sparkline({ values }: { values: number[] }) {
 }
 
 /** What leaves the wallet besides the price: the storage deposit of a new share balance and the network fee. */
-function CostRows({ cost, needs }: { cost: bigint; needs: ReturnType<typeof buyNeeds> }) {
+function CostRows({ cost, needs, places = 2 }: { cost: bigint; needs: ReturnType<typeof buyNeeds>; places?: number }) {
   return <>
     <div><dt>Price of the shares</dt><dd className="num">{fmt(cost, 18)} {TOKEN}</dd></div>
-    <div><dt>Storage deposit, returned when you claim or sell all your shares</dt><dd className="num" style={needs.deposit ? { whiteSpace: "nowrap", flexShrink: 0 } : undefined}>{needs.deposit ? `≈ ${displayToken(needs.deposit, 18, 2)} ${TOKEN}` : "none, you hold shares of it already"}</dd></div>
-    <div><dt>Network fee</dt><dd className="num">≈ {displayToken(needs.fee, 18, 2)} {TOKEN}</dd></div>
+    <div><dt>Storage deposit, returned when you claim or sell all your shares</dt><dd className="num" style={needs.deposit ? { whiteSpace: "nowrap", flexShrink: 0 } : undefined}>{needs.deposit ? `≈ ${displayToken(needs.deposit, 18, places)} ${TOKEN}` : "none, you hold shares of it already"}</dd></div>
+    <div><dt>Network fee</dt><dd className="num">≈ {displayToken(needs.fee, 18, places)} {TOKEN}</dd></div>
   </>;
 }
 
@@ -113,10 +113,12 @@ export function Trade({ c }: { c: Ctx }) {
   const buyError = !amt ? "" : buyPrecisionError ? "Shares are whole numbers." : buyRaw <= 0n ? "Enter 1 share or more." : buyRaw > (sel?.l.remaining ?? 0n) ? `Only ${fmtShares(sel?.l.remaining ?? 0n)} ${shareUnit(sel?.l.remaining ?? 0n)} are available.` : "";
   // the first shares of an invoice open a storage slot for this wallet; without a wallet, assume so
   const opensSlot = (id: number) => (c.held.get(id) ?? 0n) === 0n;
-  const buyTotal = buyNeeds(buyCost, sel && opensSlot(sel.r.id) ? 1 : 0, 1, NETWORK.costs);
+  // Portaldot Wallet pays its own fees, shown to four places so they can be compared with the review screen
+  const rates = walletRates(NETWORK.costs, Boolean(c.evmOnly)), places = c.evmOnly ? 4 : 2;
+  const buyTotal = buyNeeds(buyCost, sel && opensSlot(sel.r.id) ? 1 : 0, 1, rates);
   const buyShort = Boolean(c.account) && c.native !== null && buyValid && c.usdRaw < buyTotal.total;
   const buyPayout = sel ? faceOfShares(sel.r, buyRaw) : 0n;
-  const buyNet = sel?.face && buyValid ? afterFees(buyCost, buyPayout, 1, 1, NETWORK.costs) : null;
+  const buyNet = sel?.face && buyValid ? afterFees(buyCost, buyPayout, 1, 1, rates) : null;
   const walletReason = !c.account ? "Connect your wallet to continue." : c.gated ? "Switch to Portaldot V3 before submitting." : c.busy ? "Wait for the current transaction to finish." : "";
   const sellable = c.rows.filter((r) => !r.redeemed && !r.settle.settled && (c.held.get(r.id) ?? 0n) > 0n);
   const sellRow = c.rows.find((r) => r.id === Number(sellId));
@@ -148,8 +150,8 @@ export function Trade({ c }: { c: Ctx }) {
   const quoteShares = quote.reduce((s, x) => s + x.amount, 0n);
   const quoteCost = quote.reduce((s, x) => s + x.cost, 0n);
   const quotePayout = quote.reduce((s, x) => s + x.payout, 0n);
-  const quoteNeeds = buyNeeds(quoteCost, new Set(quote.map((x) => x.item.r.id).filter(opensSlot)).size, quote.length, NETWORK.costs);
-  const quoteNet = !quote.length ? null : afterFees(quoteCost, quotePayout, quote.length, new Set(quote.map((x) => x.item.r.id)).size, NETWORK.costs);
+  const quoteNeeds = buyNeeds(quoteCost, new Set(quote.map((x) => x.item.r.id).filter(opensSlot)).size, quote.length, rates);
+  const quoteNet = !quote.length ? null : afterFees(quoteCost, quotePayout, quote.length, new Set(quote.map((x) => x.item.r.id)).size, rates);
   const quoteShort = Boolean(c.account) && c.native !== null && quote.length > 0 && c.usdRaw < quoteNeeds.total;
   const noQuote = "No open listing below face value fits this spend amount.";
   const shortText = `Your ${TOKEN} balance does not cover the price, the storage deposit and the network fee.`;
@@ -247,7 +249,7 @@ export function Trade({ c }: { c: Ctx }) {
           <label htmlFor="quick-budget">Spend</label>
           <div className="trade-budget-input"><input id="quick-budget" inputMode="decimal" value={quickBudget} aria-label={`Spend amount in ${TOKEN}`} aria-invalid={Boolean(budgetError)} aria-describedby={budgetError ? "quick-budget-error" : undefined} onChange={(e) => setQuickBudget(e.target.value)} /><span>{TOKEN}</span></div>
           {budgetError && <small id="quick-budget-error" className="field-error" role="alert">{budgetError}</small>}
-          <dl className="facts compact trade-quote-facts">{quote.length > 0 && <CostRows cost={quoteCost} needs={quoteNeeds} />}<div className="you-pay"><dt>Leaves your wallet</dt><dd>{quote.length ? `≈ ${displayToken(quoteNeeds.total, 18, 2)} ${TOKEN}` : "—"}</dd></div><div className="you-get"><dt>You receive</dt><dd>{fmtShares(quoteShares)} {shareUnit(quoteShares)}</dd></div><div><dt>Estimated payout at due</dt><dd>{quote.length ? `${displayToken(quotePayout)} ${TOKEN}` : "—"}</dd></div><FeeRows after={quoteNet} /><div><dt>Weighted APR before fees</dt><dd className="yield-text">{quoteApr === null ? "—" : pct(quoteApr)}</dd></div></dl>
+          <dl className="facts compact trade-quote-facts">{quote.length > 0 && <CostRows cost={quoteCost} needs={quoteNeeds} places={places} />}<div className="you-pay"><dt>Leaves your wallet</dt><dd>{quote.length ? `≈ ${displayToken(quoteNeeds.total, 18, places)} ${TOKEN}` : "—"}</dd></div><div className="you-get"><dt>You receive</dt><dd>{fmtShares(quoteShares)} {shareUnit(quoteShares)}</dd></div><div><dt>Estimated payout at due</dt><dd>{quote.length ? `${displayToken(quotePayout)} ${TOKEN}` : "—"}</dd></div><FeeRows after={quoteNet} /><div><dt>Weighted APR before fees</dt><dd className="yield-text">{quoteApr === null ? "—" : pct(quoteApr)}</dd></div></dl>
           <LossNote after={quoteNet} />
           {quote.length > 0 && <p className="trade-quote-note">{issuer ? "Only the issuer chosen in the filter." : "Includes invoices from any issuer."} Issuers in this quote: {[...new Set(quote.map((q) => issuerName(q.item.r, c.account)))].join(", ")}.</p>}
           {quote.length > 1 && <p className="trade-quote-note">This quote uses {quote.length} listings. Each fill is a separate wallet transaction; if you stop midway, earlier confirmed fills remain.</p>}
@@ -370,8 +372,8 @@ export function Trade({ c }: { c: Ctx }) {
                 {buyError && <small id="b-amt-error" className="field-error" role="alert">{buyError}</small>}
                 <div className="trade-amount-presets" aria-label="Choose buy amount">{[25, 50, 100].map((p) => <button type="button" key={p} onClick={() => setAmt(units((sel.l.remaining * BigInt(p)) / 100n))}>{p === 100 ? "Buy all" : `${p}%`}</button>)}</div>
                 <dl className="facts compact">
-                  {buyValid && <CostRows cost={buyCost} needs={buyTotal} />}
-                  <div className="you-pay"><dt>Leaves your wallet</dt><dd className="num">{buyValid ? `≈ ${displayToken(buyTotal.total, 18, 2)} ${TOKEN}` : "—"}</dd></div>
+                  {buyValid && <CostRows cost={buyCost} needs={buyTotal} places={places} />}
+                  <div className="you-pay"><dt>Leaves your wallet</dt><dd className="num">{buyValid ? `≈ ${displayToken(buyTotal.total, 18, places)} ${TOKEN}` : "—"}</dd></div>
                   <div className="you-get"><dt>You receive now</dt><dd className="num">{buyValid ? `${buyAmount} shares of #${sel.r.id}` : "—"}</dd></div>
                   <div><dt>Payout if fully paid</dt><dd className="num">{sel.face && buyValid ? `${fmt(buyPayout, 18)} ${TOKEN}` : "—"}</dd></div>
                   <FeeRows after={buyNet} num="num" />

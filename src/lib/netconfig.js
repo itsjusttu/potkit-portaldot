@@ -36,6 +36,8 @@ export const NETWORKS = {
       slot: 0.7695, // deposit of one new storage slot, from the Balances.Held events of 18 Dec 2026
       buyFee: 0.0223, // gas fee of one purchase, measured: block 952393
       claimFee: 0.015, // gas fee of one claim, measured: block 952405
+      // Portaldot Wallet calls revive.call directly and pays its own fees: testnet, 25 Dec 2026, one purchase and one claim
+      portaldot: { buyFee: 0.025303, claimFee: 0.017703 },
       bytes: 1096, // size of PotKit's runtime code
       deploy: 19.84, // measured: block 952358, 19.72 deposit + 0.12 fee
       invoice: 2.34, // measured: block 952419, 2.3085 deposit (three slots) + 0.0345 fee
@@ -71,6 +73,7 @@ export const NETWORKS = {
       slot: 0.7695, // as measured on the testnet
       buyFee: 0.0223, // as measured on the testnet
       claimFee: 0.015, // as measured on the testnet
+      portaldot: { buyFee: 0.025303, claimFee: 0.017703 }, // measured on the testnet; the mainnet runtime gave the same on a local copy
       bytes: 1096,
       deploy: 19.84, // measured: block 1575254, 19.72 deposit + 0.12 fee
       invoice: 2.34, // as measured on the testnet

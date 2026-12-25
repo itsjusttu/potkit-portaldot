@@ -307,3 +307,35 @@ html[data-route="app"] .shell .potw-notes b { color: var(--p-ink); }
 html[data-route="app"] .shell .potw-more summary { cursor: pointer; color: var(--p-muted); }
 html[data-route="app"] .shell .potw-more[open] summary { margin-bottom: .65rem; }
 html[data-route="app"] .shell .potw-more .potw-notes { margin-top: .65rem; }
+
+/* Side panels scroll as far as they need to, and the transaction status sits inside an open one instead of over its buttons */
+html[data-route="app"] .drawer .dr-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+html[data-route="app"] .drawer > .txs { position: static; flex: none; width: auto; max-height: 45%; overflow-y: auto; margin: 0 .9rem .9rem; box-shadow: none; }
+html[data-route="app"] .txs-link { display: inline-flex; align-items: center; gap: .35rem; margin-top: .7rem; font-size: .84rem; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+/* Ready to claim: the row and its tear-off notches were drawn for the dark theme only */
+html[data-route="app"][data-theme="light"] .shell .pf2-claim .rtable tbody tr, html[data-route="app"][data-theme="light"] .shell .pf2-claim .rtable tbody tr:hover { background: var(--bk-surface); border-color: var(--bk-line); }
+html[data-route="app"][data-theme="light"] .shell .pf2-claim .rtable tbody tr td { background: transparent; }
+html[data-route="app"][data-theme="light"] .shell .pf2-claim .rtable tbody td:nth-child(3) { border-left-color: var(--bk-line); }
+html[data-route="app"][data-theme="light"] .shell .pf2-claim .rtable tbody td:nth-child(3)::before, html[data-route="app"][data-theme="light"] .shell .pf2-claim .rtable tbody td:nth-child(3)::after { background: var(--bk-surface); border-color: var(--bk-line); }
+
+/* History: a status column wide enough for "Unconfirmed", and two lines per row when the table is too narrow for six columns */
+@media (min-width: 52.01rem) {
+  html[data-route="app"] .shell .history-table { container-type: inline-size; }
+  html[data-route="app"] .shell .history-row { grid-template-columns: 6rem 6rem minmax(0, 1fr) 7rem 7.5rem 11.5rem; }
+  @container (max-width: 58rem) {
+    html[data-route="app"] .shell .history-row.history-row-head { display: none; }
+    html[data-route="app"] .shell .history-row:not(.history-row-head) { grid-template-columns: 7rem minmax(0, 1fr) minmax(11.5rem, auto); grid-template-areas: "type act amt" "date status tx"; row-gap: .5rem; }
+    html[data-route="app"] .shell .history-row:not(.history-row-head) > :nth-child(1) { grid-area: date; }
+    html[data-route="app"] .shell .history-row:not(.history-row-head) > :nth-child(2) { grid-area: type; }
+    html[data-route="app"] .shell .history-row:not(.history-row-head) > :nth-child(3) { grid-area: act; }
+    html[data-route="app"] .shell .history-row:not(.history-row-head) > :nth-child(4) { grid-area: amt; text-align: right; }
+    html[data-route="app"] .shell .history-row:not(.history-row-head) > :nth-child(5) { grid-area: status; }
+    html[data-route="app"] .shell .history-row:not(.history-row-head) > :nth-child(6) { grid-area: tx; justify-self: end; }
+  }
+}
+/* The tab entrance animation must let go when it ends: a transform left on the tab pins side panels and dialogs to the
+   page content instead of the window, so their lower buttons fall out of reach and cannot be scrolled to */
+html[data-route="app"] .tabbody { animation-fill-mode: backwards; }
+/* Messages stay visible beside an open panel, away from its buttons. The Portaldot panel shows its own progress */
+html[data-route="app"]:has(.dr-back:not(.sign-dialog)) .toasts { z-index: 90; }
+@media (min-width: 60rem) { html[data-route="app"]:has(.dr-back:not(.sign-dialog)) .toasts { right: auto; left: 1.25rem; } }

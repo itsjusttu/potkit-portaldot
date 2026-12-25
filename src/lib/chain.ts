@@ -22,6 +22,7 @@ import {
 import { PotKit } from "../generated/artifacts";
 import { isPortaldot, selectedProvider } from "./wallets";
 import { portaldotAccount, portaldotSigner, USE_EVM } from "./portaldotWallet";
+import { signFail } from "./signFlow";
 import { saveWalletTx, type WalletTx } from "./walletLog";
 import { encodeSs58, evmAccountId } from "./ss58";
 import { shareUnit } from "./shares";
@@ -228,13 +229,14 @@ export async function disconnectWallet() {
 }
 
 // ---- tx lifecycle events (UI toasts subscribe) -----------------------------
-export type TxEvent = { hash: Hash; state: "pending" | "slow" | "confirmed" | "failed" };
+export type TxEvent = { hash: Hash; state: "pending" | "slow" | "confirmed" | "failed"; block?: number };
 const txListeners = new Set<(e: TxEvent) => void>();
 export const onTx = (f: (e: TxEvent) => void) => { txListeners.add(f); return () => { txListeners.delete(f); }; };
 const emitTx = (e: TxEvent) => txListeners.forEach((f) => f(e));
 
 async function confirm(hash: Hash) {
   emitTx({ hash, state: "pending" });
+  let block: number | undefined;
   try {
     const r = await reader.waitForTransactionReceipt({ hash, pollingInterval: 2_000, timeout: 60_000 }).catch((e) => {
       if (!/timed? ?out|WaitForTransactionReceiptTimeout/i.test(`${(e as Error).name} ${(e as Error).message}`))
@@ -246,14 +248,18 @@ async function confirm(hash: Hash) {
         throw new TxError("Could not confirm the transaction", hash, retryError);
       });
     });
+    block = Number(r.blockNumber);
     if (r.status !== "success") throw new TxError("Transaction reverted on-chain", hash);
-    emitTx({ hash, state: "confirmed" });
+    emitTx({ hash, state: "confirmed", block });
     return r;
   } catch (e) {
-    emitTx({ hash, state: "failed" });
+    emitTx({ hash, state: "failed", ...(block === undefined ? {} : { block }) });
     throw e instanceof TxError ? e : new TxError("Transaction failed", hash, e);
   }
 }
+
+/** Who sent an EVM transaction, or undefined when the RPC does not know it. */
+export const txSender = (hash: Hash): Promise<Address | undefined> => reader.getTransaction({ hash }).then((t) => t.from, () => undefined);
 
 // ---- contract storage (layout at the top of contracts/PotKit.yul) -------------------------------------------------
 /** Pseudo-address for "native POT" as a payment token (settlement and market prices are in POT). */
@@ -609,7 +615,10 @@ async function sendWithSubstrate(account: Address, kit: Address, functionName: s
     await evmReached(BigInt(out.block));
     return { hash: out.hash as Hash, receipt: { logs: [] as unknown[] } };
   } catch (e) {
-    if (!sent) throw e;
+    if (!sent) {
+      if ((e as Error)?.name !== "UserRejectedRequestError") signFail((e as Error)?.message ?? String(e));
+      throw e;
+    }
     const { message, block } = e as Error & { block?: number };
     // still unconfirmed stays "pending": it may yet be included
     saveWalletTx({ ...tx, hash: sent, status: /unconfirmed/i.test(message) ? "pending" : "failed", error: message, ...(block === undefined ? {} : { block }) });

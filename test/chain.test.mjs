@@ -226,7 +226,7 @@ test("Portaldot Wallet: what it holds comes from storage, it only buys, pays and
       if (fail) throw Object.assign(new Error("The transaction failed on-chain (revive.ContractReverted)."), { hash: "0xaa1", block: 2 });
       return { hash: "0xaa1", block: 1, fee: 5n };
     } });
-    const states = []; const off = C.onTx((e) => states.push(e.state));
+    const states = [], blocks = []; const off = C.onTx((e) => { states.push(e.state); if (e.block !== undefined) blocks.push(e.block); });
     assert.deepEqual(await C.settle(me, kit, id), { hash: "0xaa1", value: E18 });
     assert.deepEqual([got.from, got.value, got.kit, got.action, got.data.slice(0, 10)], [ss58, E18, kit, `Pay invoice #${id}`, "0x8df82800"]);
     assert.deepEqual(walletTxsFor(1337, kit, me).map((t) => [t.action, t.id, t.value, t.status, t.block, t.fee]), [["settle", id, E18.toString(), "confirmed", 1, "5"]]);
@@ -235,7 +235,27 @@ test("Portaldot Wallet: what it holds comes from storage, it only buys, pays and
     assert.equal(walletTxsFor(1337, kit, me)[0].status, "failed");
     assert.deepEqual(states, ["pending", "pending"]); // progress reaches the app's toasts
     off();
+
+    // refused before anything was sent: the Portaldot panel shows why, unless the person cancelled
+    const flow = await vite.ssrLoadModule("/src/lib/signFlow.ts");
+    flow.closeSign();
+    C.substrateModule.load = async () => ({ sendWithPortaldot: async () => { throw new Error("Not enough tPOT for this transaction"); } });
+    await assert.rejects(C.settle(me, kit, id), /Not enough tPOT/);
+    assert.deepEqual([flow.signState().step, flow.signState().error, flow.signState().review], ["failed", "Not enough tPOT for this transaction", undefined]);
+    flow.closeSign();
+    C.substrateModule.load = async () => ({ sendWithPortaldot: async () => { throw Object.assign(new Error("Request rejected."), { name: "UserRejectedRequestError" }); } });
+    await assert.rejects(C.settle(me, kit, id), /rejected/);
+    assert.equal(flow.signState(), null);
     await assert.rejects(C.settle(ann, kit, id), /account in Portaldot Wallet changed/);
+
+    // MetaMask and OKX: the block a transaction landed in comes with its event, for the explorer link
+    wallets.select(before);
+    const mined = []; const stop = C.onTx((e) => mined.push([e.state, typeof e.block]));
+    const { hash } = await C.issueInvoice(ann, kit, { shares: "1", face: "1", kind: 0, note: "block" });
+    stop();
+    assert.deepEqual(mined, [["pending", "undefined"], ["confirmed", "number"]]);
+    assert.equal((await C.txSender(hash))?.toLowerCase(), ann.toLowerCase()); // how an older History row without a wallet finds its owner
+    assert.equal(await C.txSender(`0x${"9".repeat(64)}`), undefined);
   } finally { C.substrateModule.load = real; wallets.select(before); delete globalThis.window; }
 });
 

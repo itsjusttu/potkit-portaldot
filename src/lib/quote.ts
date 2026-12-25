@@ -29,6 +29,10 @@ export function quickQuote<T extends Quotable>(items: T[], budget: bigint): Fill
   return out;
 }
 
+/** The measured fees of the wallet that will sign: Portaldot Wallet pays different ones from MetaMask and OKX. */
+export const walletRates = <T extends { buyFee: number; claimFee: number; portaldot: { buyFee: number; claimFee: number } }>(costs: T, portaldot: boolean): T =>
+  portaldot ? { ...costs, ...costs.portaldot } : costs;
+
 const wei = (n: number) => BigInt(Math.round(n * 1e6)) * 10n ** 12n;
 
 /** Everything a purchase takes out of the wallet: the price, one storage deposit for each invoice the buyer holds no shares of

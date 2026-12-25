@@ -8,6 +8,7 @@ import { isPortaldot, selected } from "./lib/wallets";
 import { portaldotAccount, USE_EVM } from "./lib/portaldotWallet";
 import { NATIVE_TO_ETH, potAccountOf, potBalances } from "./lib/nodeRpc";
 import { PortaldotCard, SignDialog, type Pot } from "./PortaldotUi";
+import { unknownSenders, withSenders } from "./lib/localLog";
 import { useWalletStatus } from "./hooks/useWalletStatus";
 import { useTx } from "./hooks/useTx";
 import { Addr, Drawer, Empty, GasTip, Ico, Toasts, toast } from "./AppUi";
@@ -15,7 +16,7 @@ import { FaucetButton } from "./Faucet";
 import { FundWithIBridge } from "./IBridge";
 import { Support } from "./Support";
 import {
-  addr, CONSOLE, explain, fmt, GUIDE, KINDS, kitAddrs, loadBalances, loadClaimables, loadEvents,
+  addr, CONSOLE, explain, fmt, GUIDE, KINDS, kitAddrs, loadBalances, loadClaimables, loadEvents, txSender,
   loadListings, loadRows, loadRowsById, walletInvoiceIds, stateInvoiceIds, onTx, nativeBalance, ENV_FROM_BLOCK, isNoCode, NATIVE, NO_CODE, PAY_SYMBOL, receiptCount, type DeployStep, portaldot, settle, short, switchToPortaldot, units, type Addrs, type ChainEvent, type Listing, type Row,
 } from "./lib/chain";
 import { fmtShares } from "./lib/shares";
@@ -198,7 +199,20 @@ export function App() {
 
   const setAddrs = (a: Addrs | null) => { setAddrsState(a); setShared(false); if (a) localStorage.setItem(STORE, JSON.stringify(a)); else localStorage.removeItem(STORE); };
   const note = (action: string, detail: string, hash?: `0x${string}`) =>
-    setLog((l) => { const next = [{ at: new Date().toISOString(), action, detail, hash }, ...l].slice(0, 100); localStorage.setItem(`${STORE}.log`, JSON.stringify(next)); return next; });
+    setLog((l) => { const next = [{ at: new Date().toISOString(), action, detail, hash, ...(account ? { from: account } : {}) }, ...l].slice(0, 100); localStorage.setItem(`${STORE}.log`, JSON.stringify(next)); return next; });
+  // older rows have no wallet: ask the chain who sent them, once History is open
+  useEffect(() => {
+    if (tab !== "history") return;
+    const hashes = unknownSenders(log);
+    if (!hashes.length) return;
+    let stale = false;
+    void Promise.all(hashes.map(async (h) => [h, await txSender(h as `0x${string}`)] as const)).then((all) => {
+      const found = new Map(all.flatMap(([h, from]) => (from ? [[h, from] as const] : [])));
+      if (stale || !found.size) return;
+      setLog((l) => { const next = withSenders(l, found); if (next !== l) localStorage.setItem(`${STORE}.log`, JSON.stringify(next)); return next; });
+    });
+    return () => { stale = true; };
+  }, [tab, log]);
 
   // Read native gas balance independently from the contract/indexing refresh.
   // This still works on Profile when no PotKit address has been configured.
@@ -489,7 +503,7 @@ export function App() {
           </>
         )}
       </main>
-      <TxStatus phase={phase} />
+      <TxStatus phase={phase} portaldot={substrate} />
 
       {tab !== "pay" && (
         <nav className="bottom-nav" aria-label="Main sections">

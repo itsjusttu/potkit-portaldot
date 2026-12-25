@@ -4,7 +4,8 @@ import type { Addrs, ChainEvent, DeployStep, Listing, Row } from "../lib/chain";
 
 export type Tab = "dashboard" | "issue" | "trade" | "portfolio" | "explore" | "verify" | "history" | "profile" | "pay";
 export const TABS: Tab[] = ["dashboard", "issue", "trade", "portfolio", "explore", "verify", "history"];
-export type Log = { at: string; action: string; detail: string; hash?: Hash };
+/** `from` is the wallet that did it; rows saved before 25 Dec 2026 have none. */
+export type Log = { at: string; action: string; detail: string; hash?: Hash; from?: string };
 
 export type Ctx = {
   account: Address | ""; chainOk: boolean | null; gated: boolean; busy: string; phase: TxPhase;
