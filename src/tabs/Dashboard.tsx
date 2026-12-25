@@ -142,7 +142,7 @@ export function Dashboard({ c }: { c: Ctx }) {
           <div className="nv-prog-box">
             <p>{stepsDone === steps.length ? "Full lifecycle done on-chain." : <>You are <b>{steps.length - stepsDone} step{steps.length - stepsDone === 1 ? "" : "s"}</b> from a full lifecycle</>}</p>
             <div className="nv-segs" role="progressbar" aria-label="Lifecycle steps done" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={stepsDone}>{steps.map((s, k) => <i key={s.t} className={s.done ? "on" : ""} style={{ "--k": k } as React.CSSProperties} />)}</div>
-            {c.account && <div className="nv-prog-meta"><span>Balance <b className="num">{c.native === null ? "—" : `${(Number(c.native) / 1e18).toLocaleString("en-US", { maximumFractionDigits: 3 })} ${TOKEN}`}</b></span><span><Term k="claim">Claimable</Term> <b className="num">{fmt(claimTotal, 18)} {TOKEN}</b></span></div>}
+            {c.account && <div className="nv-prog-meta"><span>{c.pot ? "Spendable" : "Balance"} <b className="num">{c.native === null ? "—" : `${(Number(c.native) / 1e18).toLocaleString("en-US", { maximumFractionDigits: 3 })} ${TOKEN}`}</b></span><span><Term k="claim">Claimable</Term> <b className="num">{fmt(claimTotal, 18)} {TOKEN}</b></span></div>}
           </div>
           {nextStep && <button type="button" className="nv-next" onClick={() => nextStep.go?.[1] === "dashboard" && !c.account ? c.connect() : nextStep.go ? c.setTab(nextStep.go[1], nextStep.go[2] ?? {}) : setAllSteps(true)}><Ico n="arrow" size={14} /> Next: {nextStep.t}</button>}
           {nextStep && !nextStep.go && !nextStep.extra && <p className="nv-hint" role="note">{nextStep.d}</p>}

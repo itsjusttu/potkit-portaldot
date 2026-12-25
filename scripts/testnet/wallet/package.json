@@ -1,0 +1,9 @@
+{
+  "name": "potkit-wallet-testpage",
+  "private": true,
+  "type": "module",
+  "description": "Local testnet test of the Portaldot Wallet signing path. Not part of the app; never built or deployed.",
+  "dependencies": {
+    "@polkadot/api": "^16.4.1"
+  }
+}

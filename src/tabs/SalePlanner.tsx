@@ -84,9 +84,10 @@ export function SalePlanner({ c, open, onClose }: { c: Ctx; open: boolean; onClo
                 <div><dt>Due</dt><dd className="num">{row?.dueDate ? `in ${Math.max(0, Math.ceil(days))} days` : "no due date"}</dd></div>
               </dl>
             </div>
+            {c.evmOnly && <p className="why" role="note">{c.evmOnly}</p>}
             <footer>
               <div className="nv-ctl"><Ico n="shield" /><div><b>You stay in control</b><small>Estimates assume full repayment; payment is not guaranteed. You confirm the listing in Trade and can cancel it later.</small></div></div>
-              <div className="nv-modal-btns"><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="button" className="btn primary" disabled={selling === 0n} title={selling === 0n ? "This percentage is less than one whole share." : undefined} onClick={go}>Open in Trade <Ico n="arrow" size={14} /></button></div>
+              <div className="nv-modal-btns"><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="button" className="btn primary" disabled={selling === 0n || Boolean(c.evmOnly)} title={c.evmOnly || (selling === 0n ? "This percentage is less than one whole share." : undefined)} onClick={go}>Open in Trade <Ico n="arrow" size={14} /></button></div>
             </footer>
           </>
         )}

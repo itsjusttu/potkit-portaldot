@@ -59,7 +59,7 @@ export function Verify({ c }: { c: Ctx }) {
   type ProofStep = { key: string; title: string; done: boolean; fallback: string; event?: ChainEvent; rank: number };
   const proofSteps: ProofStep[] = r ? [
     { key: "lock", title: "Invoice created", done: true, fallback: "The invoice exists on this contract", event: receiptHistory?.lock, rank: 0 },
-    { key: "settle", title: "Debtor payment settled", done: paid, fallback: "No settlement recorded", event: receiptHistory?.settle, rank: 2 },
+    { key: "settle", title: "Debtor payment settled", done: paid, fallback: paid ? "Paid, per the contract. The payment itself is not in the event log, as with Portaldot Wallet payments" : "No settlement recorded", event: receiptHistory?.settle, rank: 2 },
     { key: "redeem", title: "Invoice redeemed", done: redeemed, fallback: "Not redeemed", event: receiptHistory?.redeem, rank: 5 },
     ...hist.filter((e) => e.kind === "list").map((event, i) => ({ key: `list-${event.hash}-${i}`, title: `Shares listed · ${fmtShares(event.amount ?? 0n)}`, done: true, fallback: "", event, rank: 1 })),
     ...hist.filter((e) => e.kind === "buy").map((event, i) => ({ key: `buy-${event.hash}-${i}`, title: `Shares sold · ${fmtShares(event.amount ?? 0n)}`, done: true, fallback: "", event, rank: 1 })),
@@ -74,13 +74,13 @@ export function Verify({ c }: { c: Ctx }) {
     { ok: null, k: "Issuer", v: r.depositor ? <><Addr a={r.depositor} />. Anyone can create an invoice: check that this address belongs to who you expect.</> : "Not found in the readable event range" },
     { ok: true, k: "Record", v: redeemed ? "Redeemed by the issuer. The storage record was cleared; the figures here come from the event log." : "Live in contract storage" },
     { ok: faceValue > 0n ? true : null, k: "Payment terms on-chain", v: faceValue > 0n ? <>{fmt(faceValue, 18)} {PAY_SYMBOL}{dueDate ? ` · due ${day(dueDate)}` : " · no due date"}</> : "Not found in the readable event range" },
-    { ok: paid ? true : r.status === "Overdue" ? false : null, credit: true, k: "Debtor payment", v: paid ? <>Paid {fmt(faceValue, 18)} {PAY_SYMBOL}. The contract accepts only the exact face value.</> : redeemed ? "Redeemed without a payment" : r.status === "Overdue" ? "Overdue, not paid" : "Not yet due" },
+    { ok: paid ? true : r.status === "Overdue" ? false : null, credit: true, k: "Debtor payment", v: paid ? <>Paid {fmt(faceValue, 18)} {PAY_SYMBOL}. The contract accepts only the exact face value.</> : redeemed ? "No payment is logged. Payments signed with Portaldot Wallet are not in the event log, so this does not prove the invoice went unpaid" : r.status === "Overdue" ? "Overdue, not paid" : "Not yet due" },
     { ok: paid ? (claimed === shares ? true : null) : null, k: "Shares claimed", v: paid ? <>{fmtShares(claimed)} of {fmtShares(shares)} {shareUnit(shares)} claimed</> : <>{fmtShares(shares)} {shareUnit(shares)} issued; nothing to claim until payment</> },
     ...(whoPaid ? [whoPaid] : []),
   ] : [];
   const fails = checks.filter((x) => x.ok === false && !x.credit).length;
   const overdueUnpaid = Boolean(r && !redeemed && !paid && r.status === "Overdue");
-  const verdict = !r ? "" : !c.kitOk ? "NOT OFFICIAL" : redeemed ? (paid ? "PAID · REDEEMED" : "REDEEMED · UNPAID") : overdueUnpaid ? "OVERDUE · UNPAID" : paid ? "SETTLED" : "OPEN · UNPAID";
+  const verdict = !r ? "" : !c.kitOk ? "NOT OFFICIAL" : redeemed ? (paid ? "PAID · REDEEMED" : "REDEEMED · NO PAYMENT LOGGED") : overdueUnpaid ? "OVERDUE · UNPAID" : paid ? "SETTLED" : "OPEN · UNPAID";
   const link = r && c.addrs ? `${location.origin}${location.pathname}${kitQuery(c.addrs.vault, `tab=verify&id=${r.id}`)}` : "";
 
   return (
@@ -120,7 +120,7 @@ export function Verify({ c }: { c: Ctx }) {
                 <p className="kicker">PotKit invoice #{r.id}</p>
                 <h2 className="cert-title">{r.note || KINDS[r.kind]}</h2>
                 <p className="cert-note">{KINDS[r.kind]} · issuer-provided</p>
-              <div className="cert-status">{paid && <span className="is-paid">● SETTLED</span>}{!paid && <span>● UNPAID</span>}{redeemed && <span className="is-redeemed">● REDEEMED</span>}</div>
+              <div className="cert-status">{paid && <span className="is-paid">● SETTLED</span>}{!paid && <span>{redeemed ? "● NO PAYMENT LOGGED" : "● UNPAID"}</span>}{redeemed && <span className="is-redeemed">● REDEEMED</span>}</div>
               </div>
               <div className="seal" aria-label={`Verdict: ${verdict}`}>
                 <svg viewBox="0 0 120 120" aria-hidden><circle cx="60" cy="60" r="54" /><circle cx="60" cy="60" r="44" /><path d={fails ? "M44 44l32 32M76 44 44 76" : overdueUnpaid ? "M60 36v28M60 80v1" : "M40 61l14 14 27-30"} /></svg>

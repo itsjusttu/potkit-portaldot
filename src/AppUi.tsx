@@ -1,4 +1,4 @@
-import { mappedAddress } from "./lib/chain";
+import { ownNativeAddress } from "./lib/ownAddress";
 import { IS_TESTNET, NETWORK } from "./lib/network";
 import { FaucetButton } from "./Faucet";
 import { FundWithIBridge } from "./IBridge";
@@ -134,8 +134,7 @@ export function GasTip({ consoleUrl, guideUrl, account }: { consoleUrl: string; 
   const K = "potkit.gastip";
   const [hidden, setHidden] = useState(() => localStorage.getItem(K) === "hidden");
   const [copied, setCopied] = useState(false);
-  let mapped = "";
-  try { mapped = account ? mappedAddress(account) : ""; } catch { /* not an address */ }
+  const mapped = ownNativeAddress(account ?? "");
   if (hidden) return null;
   return (
     <details className="tip">
@@ -161,7 +160,7 @@ export function GasTip({ consoleUrl, guideUrl, account }: { consoleUrl: string; 
 }
 
 // ---------------- side drawer (Escape / backdrop closes, focus moves in and back) ----------------
-export function Drawer({ open, title, kicker, onClose, children }: { open: boolean; title: string; kicker?: string; onClose: () => void; children: ReactNode }) {
+export function Drawer({ open, title, kicker, onClose, children, className = "" }: { open: boolean; title: string; kicker?: string; onClose: () => void; children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -179,7 +178,7 @@ export function Drawer({ open, title, kicker, onClose, children }: { open: boole
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="dr-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className={`dr-back ${className}`} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <aside className="drawer" role="dialog" aria-modal="true" aria-label={title} ref={ref}>
         <header className="dr-head"><div>{kicker && <p className="kicker">{kicker}</p>}<h3>{title}</h3></div>
           <button className="t-x dr-x" aria-label="Close" onClick={onClose}><Ico n="x" /></button></header>

@@ -28,6 +28,10 @@ export type Ctx = {
   shareLink: (query?: string) => string;
   switchNetwork: () => void;
   walletName: string; openPay: (id: number) => void; param: (k: string) => string;
+  /** why issue, list, close and redeem are off for this wallet ("" when they are on): Portaldot Wallet only buys, pays and claims */
+  evmOnly: string;
+  /** Portaldot Wallet's account in native units (14 decimals), null for other wallets */
+  pot: { total: bigint; spendable: bigint } | null;
 };
 
 /** shares issued with the invoice; `r.supply` is the outstanding count, which falls as shares are claimed */

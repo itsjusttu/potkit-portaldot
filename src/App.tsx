@@ -4,7 +4,10 @@ import { DEFAULTS } from "./config";
 import { appShareUrl, homeUrl, isAppHost, kitQuery } from "./routes";
 import { WalletButton, WalletModal } from "./WalletUi";
 import { TxStatus } from "./TxStatus";
-import { selected } from "./lib/wallets";
+import { isPortaldot, selected } from "./lib/wallets";
+import { portaldotAccount, USE_EVM } from "./lib/portaldotWallet";
+import { NATIVE_TO_ETH, potAccountOf, potBalances } from "./lib/nodeRpc";
+import { PortaldotCard, SignDialog, type Pot } from "./PortaldotUi";
 import { useWalletStatus } from "./hooks/useWalletStatus";
 import { useTx } from "./hooks/useTx";
 import { Addr, Drawer, Empty, GasTip, Ico, Toasts, toast } from "./AppUi";
@@ -13,7 +16,7 @@ import { FundWithIBridge } from "./IBridge";
 import { Support } from "./Support";
 import {
   addr, CONSOLE, explain, fmt, GUIDE, KINDS, kitAddrs, loadBalances, loadClaimables, loadEvents,
-  loadListings, loadRows, loadRowsById, walletInvoiceIds, nativeBalance, ENV_FROM_BLOCK, isNoCode, NATIVE, NO_CODE, PAY_SYMBOL, receiptCount, type DeployStep, portaldot, settle, short, switchToPortaldot, units, type Addrs, type ChainEvent, type Listing, type Row,
+  loadListings, loadRows, loadRowsById, walletInvoiceIds, stateInvoiceIds, onTx, nativeBalance, ENV_FROM_BLOCK, isNoCode, NATIVE, NO_CODE, PAY_SYMBOL, receiptCount, type DeployStep, portaldot, settle, short, switchToPortaldot, units, type Addrs, type ChainEvent, type Listing, type Row,
 } from "./lib/chain";
 import { fmtShares } from "./lib/shares";
 import { mergeRows, neededIds, nextOlder } from "./lib/rowset";
@@ -181,6 +184,9 @@ export function App() {
   const [nativeLoading, setNativeLoading] = useState(false);
   const [nativeError, setNativeError] = useState(false);
   const nativeRequest = useRef(0);
+  // Portaldot Wallet: what its account holds on the node (`native` above stays what it can spend)
+  const [pot, setPot] = useState<Pot | null>(null);
+  const substrate = Boolean(account) && isPortaldot();
   const [listings, setListings] = useState<Listing[]>([]);
   const [events, setEvents] = useState<ChainEvent[]>([]);
   const [eventsOk, setEventsOk] = useState(true);
@@ -201,18 +207,34 @@ export function App() {
     if (!account) { setNative(null); setNativeLoading(false); setNativeError(false); return; }
     setNativeLoading(true); setNativeError(false);
     try {
-      const value = await nativeBalance(account);
-      if (request === nativeRequest.current) setNative(value);
+      let value: bigint, held: Pot | null = null;
+      if (isPortaldot()) {
+        // read from the node: the EVM RPC would show the padded address for an account that is not on chain yet
+        const who = portaldotAccount();
+        if (who?.h160 !== account) return;
+        held = potBalances(await potAccountOf(who.ss58));
+        value = held.spendable * NATIVE_TO_ETH;
+      } else value = await nativeBalance(account);
+      if (request === nativeRequest.current) { setNative(value); setPot(held); }
     } catch {
-      if (request === nativeRequest.current) { setNative(null); setNativeError(true); }
+      if (request === nativeRequest.current) { setNative(null); setPot(null); setNativeError(true); }
     } finally {
       if (request === nativeRequest.current) setNativeLoading(false);
     }
   }, [account]);
   useEffect(() => {
+    setPot(null);
     void refreshNative();
     return () => { nativeRequest.current++; };
   }, [refreshNative, provTick]);
+  // a Portaldot Wallet account is also funded and spent outside the app (node console), and a failed transaction costs a fee
+  useEffect(() => {
+    if (!substrate) return;
+    const again = () => void refreshNative();
+    window.addEventListener("focus", again);
+    const off = onTx((e) => { if (e.state === "failed") again(); });
+    return () => { window.removeEventListener("focus", again); off(); };
+  }, [substrate, refreshNative]);
 
   // ---- chain reads ----
   const refreshSeq = useRef(0); // only the newest refresh may write state (account switch / rapid actions)
@@ -235,7 +257,8 @@ export function App() {
       // the newest page is not enough: also what this wallet is involved in and what is for sale, however old
       const [ls, mine] = await Promise.all([
         loadListings(kit, from).catch(() => [] as Listing[]),
-        account ? walletInvoiceIds(kit, account, from).catch(() => [] as number[]) : Promise.resolve([] as number[]),
+        // Portaldot Wallet: its purchases are in no event log, so what it holds is read from storage; a failed read is shown, not hidden
+        !account ? Promise.resolve([] as number[]) : isPortaldot() ? stateInvoiceIds(kit, account) : walletInvoiceIds(kit, account, from).catch(() => [] as number[]),
       ]);
       const have = new Set(newest.map((x) => x.id));
       const older = await loadRowsById(kit, [...kept, ...neededIds(mine, ls, account)].filter((id) => !have.has(id)), from);
@@ -304,7 +327,7 @@ export function App() {
   const c: Ctx = {
     account, chainOk, gated, busy, phase, addrs, setAddrs, shared, usd, market, rows, held, claims, listings, events, eventsLoading, loading, eventsOk, total, loadOlder, ensureRow, kitOk, readyToPay, saveStep, resetDeployment,
     usdBal, usdRaw, native, nativeLoading, nativeError, log, note, run, ready, refresh, setTab, connect: connectWallet, shareLink,
-    walletName: selected()?.name ?? "Wallet", openPay, param: (k) => params[k] ?? "", switchNetwork: switchNet,
+    walletName: selected()?.name ?? "Wallet", openPay, param: (k) => params[k] ?? "", switchNetwork: switchNet, evmOnly: substrate ? USE_EVM : "", pot,
   };
 
   const payRow = rows.find((r) => r.id === payFor);
@@ -353,7 +376,8 @@ export function App() {
             <button type="button" className="sw-addr" onClick={copyAddr} title="Copy address">{short(account)}</button>
             <dl className="sw-facts">
               <div><dt>Network</dt><dd>{chainOk === false ? "Not Portaldot V3" : `Portaldot V3 · ${portaldot.id}`}</dd></div>
-              <div><dt>Balance</dt><dd>{native === null ? (nativeLoading ? "Reading…" : "—") : `${(Number(native) / 1e18).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${TOKEN}`}</dd></div>
+              <div><dt>Balance</dt><dd>{native === null ? (nativeLoading ? "Reading…" : "—") : `${(Number(substrate && pot ? pot.total * NATIVE_TO_ETH : native) / 1e18).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${TOKEN}`}</dd></div>
+              {substrate && pot && <div><dt>Spendable</dt><dd>{`${(Number(native) / 1e18).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${TOKEN}`}</dd></div>}
             </dl>
             {chainOk === false && <button type="button" className="btn primary sm" disabled={Boolean(busy)} onClick={switchNet}>{busy === "net" ? "Switching…" : "Switch to Portaldot V3"}</button>}
           </>}
@@ -394,7 +418,7 @@ export function App() {
               onDisconnect={() => void disconnect()} onSwitchNet={switchNet} />
           </nav>
         </header>
-        <WalletModal open={wallet.picker} wallets={wallets} busyId={wallet.picking} onPick={(w) => void wallet.pick(w)} onClose={wallet.close} />
+        <WalletModal open={wallet.picker} wallets={wallets} busyId={wallet.picking} onPick={(w) => void wallet.pick(w)} onClose={wallet.close} onEvm={wallet.openEvm} />
         <Support open={supportOpen} onClose={() => setSupportOpen(false)} account={account} />
 
         {gated && (
@@ -427,6 +451,8 @@ export function App() {
           {tab === "issue" && <div className="quick-route"><span><i>01</i> Connect wallet</span><b>→</b><span><i>02</i> Check Portaldot &amp; gas</span><b>→</b><span><i>03</i> Create an invoice</span>{!account ? <button onClick={connectWallet}>Connect wallet <Ico n="arrow" /></button> : <a href="#wizard">Start issuing <Ico n="arrow" /></a>}</div>}
         </div>
 
+        {substrate && <PortaldotCard account={account} pot={pot} loading={nativeLoading} full={tab === "dashboard"} onRefresh={() => void refresh()} />}
+
         {(notice || wallet.embedded) && <p className="banner" role="status">{notice || "Wallets cannot attach inside an embedded preview. Open this page in a full browser tab."}</p>}
         {needsWallet && (wallet.noWallet || !account) && <header className="tab-title wallet-gate-title"><h1>{TITLES[tab][0]}</h1><p className="muted">{TITLES[tab][1]}</p></header>}
         {needsWallet && wallet.noWallet ? (
@@ -441,12 +467,12 @@ export function App() {
           <>
             {account && needGas && (
               <div className="nogas" role="alert">
-                <div><b>Not enough {TOKEN} for that transaction.</b> <span className="muted small">The balance must cover the amount, the storage deposit and gas. {portaldot.nativeCurrency.symbol} is held {IS_TESTNET ? "by your mapped account." : "in the Portaldot account behind your wallet."}</span></div>
+                <div><b>Not enough {TOKEN} for that transaction.</b> <span className="muted small">The balance must cover the amount, the storage deposit and gas. {portaldot.nativeCurrency.symbol} is held {substrate ? "by your Portaldot Wallet account." : IS_TESTNET ? "by your mapped account." : "in the Portaldot account behind your wallet."}</span></div>
                 {IS_TESTNET ? <FaucetButton account={account} compact onFunded={() => { setNeedGas(false); void refresh(); }} /> : <FundWithIBridge account={account} />}
                 <button className="t-x" aria-label="Dismiss" onClick={() => setNeedGas(false)}><Ico n="x" /></button>
               </div>
             )}
-            {account && (tab === "issue" || tab === "trade") && <GasTip consoleUrl={CONSOLE} guideUrl={GUIDE} account={account} />}
+            {account && !substrate && (tab === "issue" || tab === "trade") && <GasTip consoleUrl={CONSOLE} guideUrl={GUIDE} account={account} />}
             <div className={`tabbody t-${tab} ${gated && tab !== "explore" && tab !== "verify" ? "gated" : ""}`} inert={(gated && tab !== "explore" && tab !== "verify") || undefined}>
               <Suspense fallback={<div className="screen-loading" role="status" aria-busy="true"><span className="skel w40 h2" /><span className="skel w100" /><span className="skel w80" /></div>}>
               {tab === "issue" && <Issue c={c} />}
@@ -497,6 +523,7 @@ export function App() {
           </>
         )}
       </Drawer>
+      <SignDialog />
       <Toasts />
     </div>
   );

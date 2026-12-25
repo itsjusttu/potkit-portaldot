@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Ico } from "./AppUi";
 import { NETWORK } from "./lib/network";
 import { listWallets, onWalletsChanged, rememberedId, startDiscovery, type WalletOption } from "./lib/wallets";
+import { PORTALDOT_ID } from "./lib/portaldotWallet";
 
 export function WalletIcon({ w, size = 28 }: { w: Pick<WalletOption, "icon" | "badge" | "name">; size?: number }) {
   if (w.icon) return <img className="w-ico" src={w.icon} alt="" width={size} height={size} />;
@@ -20,14 +21,14 @@ export function useWallets() {
     startDiscovery();
     const up = () => setList(listWallets());
     up();
-    const t = setTimeout(up, 400); // late injectors
+    const t = [400, 1500, 4000].map((ms) => setTimeout(up, ms)); // late injectors
     const off = onWalletsChanged(up);
-    return () => { clearTimeout(t); off(); };
+    return () => { t.forEach(clearTimeout); off(); };
   }, []);
   return list;
 }
 
-export function WalletModal({ open, wallets, busyId, onPick, onClose }: { open: boolean; wallets: WalletOption[]; busyId: string; onPick: (w: WalletOption) => void; onClose: () => void }) {
+export function WalletModal({ open, wallets, busyId, onPick, onClose, onEvm }: { open: boolean; wallets: WalletOption[]; busyId: string; onPick: (w: WalletOption) => void; onClose: () => void; onEvm?: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   // focus management: first detected wallet gets focus, Tab is trapped inside, focus returns to the opener on close
   useEffect(() => {
@@ -49,8 +50,10 @@ export function WalletModal({ open, wallets, busyId, onPick, onClose }: { open: 
   if (!open) return null;
   const last = rememberedId();
   // detected wallets first, the one used last at the top; wallets that are not installed fold into "Other wallets"
-  const found = wallets.filter((w) => w.provider).sort((x, y) => Number(y.id === last) - Number(x.id === last));
-  const rest = wallets.filter((w) => !w.provider);
+  // onEvm: EVM wallets are connected by Privy's own modal, so only Portaldot Wallet is listed here next to that choice
+  const mine = onEvm ? wallets.filter((w) => w.id === PORTALDOT_ID) : wallets;
+  const found = mine.filter((w) => w.provider).sort((x, y) => Number(y.id === last) - Number(x.id === last));
+  const rest = mine.filter((w) => !w.provider);
   return (
     <div className="wm-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="wm wm2" role="dialog" aria-modal="true" aria-labelledby="wm-t" ref={box}>
@@ -60,8 +63,9 @@ export function WalletModal({ open, wallets, busyId, onPick, onClose }: { open: 
           <h3 id="wm-t">Connect a wallet</h3>
           <p>Choose the wallet you use on Portaldot V3.</p>
         </div>
-        {found.length === 0 && <p className="wm2-note">No wallet is available in this tab. Install one below, enable it for this site, then reload.</p>}
-        {found.length > 0 && <ul className="wm2-list">
+        {found.length === 0 && !onEvm && <p className="wm2-note">No wallet is available in this tab. Install one below, enable it for this site, then reload.</p>}
+        {(found.length > 0 || onEvm) && <ul className="wm2-list">
+          {onEvm && <li><button className="wm2-row" disabled={Boolean(busyId)} onClick={onEvm}><span className="wm2-ico gen"><Ico n="wallet" /></span><span className="wm2-name">MetaMask, OKX and other EVM wallets</span></button></li>}
           {found.map((w) => (
             <li key={w.id}><button className={`wm2-row ${busyId === w.id ? "busy" : ""}`} disabled={Boolean(busyId)} onClick={() => onPick(w)}>
               <span className="wm2-ico"><WalletIcon w={w} size={30} /><i className="dot" aria-hidden /></span>

@@ -6,6 +6,7 @@ import {
   defineChain,
   encodeAbiParameters,
   encodeDeployData,
+  encodeFunctionData,
   fallback,
   formatUnits,
   getAddress,
@@ -19,7 +20,11 @@ import {
   type Hex,
 } from "viem";
 import { PotKit } from "../generated/artifacts";
-import { selectedProvider } from "./wallets";
+import { isPortaldot, selectedProvider } from "./wallets";
+import { portaldotAccount, portaldotSigner, USE_EVM } from "./portaldotWallet";
+import { saveWalletTx, type WalletTx } from "./walletLog";
+import { encodeSs58, evmAccountId } from "./ss58";
+import { shareUnit } from "./shares";
 import { IS_TESTNET, NETWORK, TOKEN } from "./network";
 import { settleValue } from "./settlecheck";
 import { backoffMs, isTransient, loadStep, onScanOk, onScanRefused, saveStep, SCAN_MIN, startScan, TRANSIENT_RETRIES } from "./scanstep";
@@ -489,7 +494,8 @@ async function readRows(kit: Address, ids: number[], fromHint?: bigint): Promise
       };
     }
     const log = history.find((e) => e.kind === 1 && e.id === s.id);
-    const paid = history.some((e) => e.kind === 4 && e.id === s.id);
+    // claim() only works on a paid invoice, so a claim proves payment even when the payment left no log (Portaldot Wallet)
+    const paid = history.some((e) => (e.kind === 4 || e.kind === 5) && e.id === s.id);
     const units = log?.issue?.units ?? 0n;
     return {
       id: s.id, depositor: log?.actor ?? "", kind: log?.issue?.kind ?? 0, note: log?.issue?.note ?? "",
@@ -498,6 +504,21 @@ async function readRows(kit: Address, ids: number[], fromHint?: bigint): Promise
     };
   }));
   return rows.reverse();
+}
+
+/** Every invoice `who` issued, holds shares of or has a listing for, read from contract storage alone. For a Portaldot
+ *  Wallet: its purchases leave no event log, so walletInvoiceIds would miss them. Three slots per invoice. */
+export async function stateInvoiceIds(kit: Address, who: Address): Promise<number[]> {
+  const me = getAddress(who), n = await invoiceCount(kit), out: number[] = [];
+  for (let top = n; top >= 1; top -= 40) {
+    const ids = Array.from({ length: Math.min(40, top) }, (_, i) => top - i);
+    const found = await Promise.all(ids.map(async (id) => {
+      const [held, listed, issuer] = await Promise.all([shareBalance(kit, id, me), word(kit, slots.listing(id, me)), word(kit, slots.issuer(id))]);
+      return held > 0n || listed !== 0n || (issuer & M160) === BigInt(me);
+    }));
+    out.push(...ids.filter((_, i) => found[i]));
+  }
+  return out;
 }
 
 export async function loadBalances(kit: Address, who: Address, rows: Row[]) {
@@ -552,6 +573,7 @@ const fail = (message: string): never => { throw new Error(message); };
 
 /** Deploys PotKit — one transaction. `onStep` fires as soon as it confirms (persist it!). */
 export async function deployKit(account: Address, onStep?: (s: DeployStep) => void) {
+  evmOnly();
   const h = await wallet().deployContract({ abi: PotKit.abi, bytecode: PotKit.bytecode, account, chain: portaldot });
   const r = await confirm(h);
   if (!r.contractAddress) throw new TxError("PotKit deploy returned no address", h);
@@ -560,7 +582,50 @@ export async function deployKit(account: Address, onStep?: (s: DeployStep) => vo
   return { kit, hash: h };
 }
 
-async function send(account: Address, kit: Address, functionName: string, args: readonly unknown[], value: bigint | undefined, refused: string) {
+/** Issue, list, close, redeem and deploy are signed by MetaMask or OKX only. */
+const evmOnly = () => { if (isPortaldot()) fail(USE_EVM); };
+
+/** What a Portaldot Wallet call is, for its review screen and its record in this browser. */
+type Signing = { action: string; amountLabel: string; record: Pick<WalletTx, "action" | "id" | "shares">; receive?: bigint };
+
+/** The signing library is loaded only when needed; tests replace it. */
+export const substrateModule = { load: () => import("./substrate") };
+
+/** The same call signed by Portaldot Wallet (./substrate). It emits no EVM log and has no EVM receipt. */
+async function sendWithSubstrate(account: Address, kit: Address, functionName: string, args: readonly unknown[], value: bigint, refused: string, what: Signing) {
+  const who = portaldotAccount();
+  if (!who || who.h160 !== getAddress(account)) fail("The account in Portaldot Wallet changed. Check it and try again.");
+  await assertKit(kit);
+  const data = encodeFunctionData({ abi: PotKit.abi, functionName, args } as never);
+  const { sendWithPortaldot } = await substrateModule.load();
+  const tx: Omit<WalletTx, "hash" | "status"> = { at: new Date().toISOString(), chain: NETWORK.id, kit, account, ...what.record, value: value.toString(), ...(what.receive === undefined ? {} : { receive: what.receive.toString() }) };
+  let sent: Hash | undefined;
+  try {
+    const out = await sendWithPortaldot(
+      { kit, data, value, from: who!.ss58, signer: portaldotSigner(), action: what.action, amountLabel: what.amountLabel, receive: what.receive, refused },
+      (e) => { sent = e.hash; if (e.state === "pending") saveWalletTx({ ...tx, hash: e.hash, status: "pending" }); emitTx(e); },
+    );
+    saveWalletTx({ ...tx, hash: out.hash, status: "confirmed", block: out.block, ...(out.fee === undefined ? {} : { fee: out.fee.toString() }) });
+    await evmReached(BigInt(out.block));
+    return { hash: out.hash as Hash, receipt: { logs: [] as unknown[] } };
+  } catch (e) {
+    if (!sent) throw e;
+    const { message, block } = e as Error & { block?: number };
+    // still unconfirmed stays "pending": it may yet be included
+    saveWalletTx({ ...tx, hash: sent, status: /unconfirmed/i.test(message) ? "pending" : "failed", error: message, ...(block === undefined ? {} : { block }) });
+    throw new TxError(message, sent);
+  }
+}
+/** The app reads through the EVM RPC, which can answer a moment behind the node: wait for the block before re-reading. */
+async function evmReached(block: bigint) {
+  for (let i = 0; i < 20; i++) {
+    if ((await reader.getBlockNumber({ cacheTime: 0 }).catch(() => 0n)) >= block) return;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+}
+
+async function send(account: Address, kit: Address, functionName: string, args: readonly unknown[], value: bigint | undefined, refused: string, what?: Signing) {
+  if (isPortaldot()) return sendWithSubstrate(account, kit, functionName, args, value ?? 0n, refused, what ?? fail(USE_EVM));
   const call = { address: kit, abi: PotKit.abi, functionName, args, account, ...(value === undefined ? {} : { value }) };
   try { await reader.simulateContract(call as never); }
   catch (e) {
@@ -589,6 +654,7 @@ const openState = async (kit: Address, id: number) => {
 export type NewInvoice = { shares: string; face: string; due?: Date; kind: number; note: string };
 /** create + lock: one transaction. All shares go to the caller, who is recorded as the issuer. */
 export async function issueInvoice(account: Address, kit: Address, v: NewInvoice) {
+  evmOnly();
   await assertKit(kit);
   const shares = parseShares(v.shares);
   if (shares > MAX_SHARES) fail("Shares must be a whole number from 1 to 1,000,000,000,000.");
@@ -605,6 +671,7 @@ export async function issueInvoice(account: Address, kit: Address, v: NewInvoice
 }
 
 export async function redeem(account: Address, kit: Address, id: number) {
+  evmOnly();
   const s = await openState(kit, id);
   if (s.issuer !== getAddress(account)) fail("Only the wallet that issued this invoice can redeem it.");
   if (s.settled && s.claimed !== s.units) fail("Every share must be claimed before a paid invoice can be redeemed.");
@@ -624,20 +691,26 @@ export async function settle(account: Address, kit: Address, id: number) {
   const s = await openState(kit, id);
   const raw = settleValue(s.face, s.settled) ?? fail("This invoice is already paid.");
   const balance = await reader.getBalance({ address: account });
-  if (balance < raw) fail(`Not enough ${TOKEN} for this transaction: the invoice is ${fmt(raw, PAY_DECIMALS)} ${PAY_SYMBOL} plus gas, and this wallet holds ${fmt(balance, PAY_DECIMALS)} ${PAY_SYMBOL}.`);
-  const { hash } = await send(account, kit, "settle", [BigInt(id)], raw, "This invoice can no longer be paid (already paid or redeemed). Reload and check.");
+  // a Portaldot Wallet's funds are checked against its account on the node, with the deposit and fee (./substrate)
+  if (!isPortaldot() && balance < raw) fail(`Not enough ${TOKEN} for this transaction: the invoice is ${fmt(raw, PAY_DECIMALS)} ${PAY_SYMBOL} plus gas, and this wallet holds ${fmt(balance, PAY_DECIMALS)} ${PAY_SYMBOL}.`);
+  const { hash } = await send(account, kit, "settle", [BigInt(id)], raw, "This invoice can no longer be paid (already paid or redeemed). Reload and check.",
+    { action: `Pay invoice #${id}`, amountLabel: "Face value", record: { action: "settle", id } });
   return { hash, value: raw };
 }
 
 export async function claim(account: Address, kit: Address, id: number) {
   const s = await openState(kit, id);
   if (!s.settled) fail("That invoice has not been paid yet.");
-  if (!(await shareBalance(kit, id, account))) fail("You hold no shares of that invoice (shares in your listing must be taken back first).");
-  return (await send(account, kit, "claim", [BigInt(id)], undefined, `The payout could not be delivered: this address does not accept ${TOKEN}.`)).hash;
+  const held = await shareBalance(kit, id, account);
+  if (!held) fail("You hold no shares of that invoice (shares in your listing must be taken back first).");
+  const receive = (s.face * (s.claimed + held)) / s.units - (s.face * s.claimed) / s.units; // the contract's own rounding
+  return (await send(account, kit, "claim", [BigInt(id)], undefined, `The payout could not be delivered: this address does not accept ${TOKEN}.`,
+    { action: `Claim the payout of invoice #${id}`, amountLabel: "Amount you send", receive, record: { action: "claim", id, shares: held.toString() } })).hash;
 }
 
 /** price is POT per share (decimal string); amount is a whole number of shares. The shares move into escrow. */
 export async function listShares(account: Address, kit: Address, id: number, price: string, amount: string) {
+  evmOnly();
   const s = await openState(kit, id);
   if (s.settled) fail("This invoice is already paid: its shares can only be claimed.");
   const raw = parseShares(amount);
@@ -660,12 +733,14 @@ export async function buyShares(account: Address, kit: Address, l: Pick<Listing,
   if (expectedPrice !== undefined && now.price !== expectedPrice) fail("The seller changed the price. Reload and check it before buying.");
   const cost = listingCost(now.price, raw);
   const balance = await reader.getBalance({ address: account });
-  if (balance < cost) fail(`Not enough ${TOKEN} for this transaction: the shares cost ${fmt(cost, PAY_DECIMALS)} ${PAY_SYMBOL} plus the storage deposit and gas, and this wallet holds ${fmt(balance, PAY_DECIMALS)} ${PAY_SYMBOL}.`);
-  return (await send(account, kit, "buy", [BigInt(id), l.seller, raw], cost, `The purchase cannot go through: the listing changed, or the seller's address does not accept ${TOKEN}.`)).hash;
+  if (!isPortaldot() && balance < cost) fail(`Not enough ${TOKEN} for this transaction: the shares cost ${fmt(cost, PAY_DECIMALS)} ${PAY_SYMBOL} plus the storage deposit and gas, and this wallet holds ${fmt(balance, PAY_DECIMALS)} ${PAY_SYMBOL}.`);
+  return (await send(account, kit, "buy", [BigInt(id), l.seller, raw], cost, `The purchase cannot go through: the listing changed, or the seller's address does not accept ${TOKEN}.`,
+    { action: `Buy ${raw} ${shareUnit(raw)} of invoice #${id}`, amountLabel: "Price of the shares", record: { action: "buy", id, shares: raw.toString() } })).hash;
 }
 
 /** closes your own listing and returns the unsold shares (also when sold out, or after the invoice was paid) */
 export async function cancelListing(account: Address, kit: Address, id: number) {
+  evmOnly();
   await assertKit(kit);
   if (!(await readListing(kit, id, account)).open) fail("You have no listing for this invoice.");
   return (await send(account, kit, "cancel", [BigInt(id)], undefined, CHANGED)).hash;
@@ -673,6 +748,8 @@ export async function cancelListing(account: Address, kit: Address, id: number) 
 
 // ---- v17: native balance + on-chain event feed --------------------------------
 export const nativeBalance = (who: Address) => reader.getBalance({ address: who });
+/** Transactions this 0x address has sent from the EVM side. */
+export const transactionCount = (who: Address) => reader.getTransactionCount({ address: who });
 
 export type ChainEvent = {
   kind: "lock" | "terms" | "settle" | "claim" | "redeem" | "list" | "buy" | "cancel";
@@ -712,28 +789,7 @@ export async function loadEvents(a: Addrs, fromBlockHint?: bigint): Promise<{ ev
 export const formatNative = (v: bigint) => `${Number(formatUnits(v, 18)).toLocaleString("en-US", { maximumFractionDigits: 4 })} ${NETWORK.symbol}`;
 
 // ---- B8: Portaldot (pallet-revive) H160 -> mapped Substrate account ----------
-import { blake2b } from "@noble/hashes/blake2b";
-const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-function base58(b: Uint8Array) {
-  let n = 0n;
-  for (const x of b) n = n * 256n + BigInt(x);
-  let s = "";
-  while (n > 0n) { s = B58[Number(n % 58n)] + s; n /= 58n; }
-  for (const x of b) { if (x) break; s = "1" + s; }
-  return s;
-}
-/** SS58 (prefix 42) of the account revive maps an Ethereum address to: the 20 bytes followed by 12 × 0xEE.
+/** SS58 (prefix 42) of the account behind an EVM key: the 20 bytes followed by 12 × 0xEE. Only right for MetaMask, OKX and
+ *  other EVM wallets; a Substrate account's 0x address is a hash of it (see ./nodeRpc nativeAddressOf).
  *  Verified against the testnet guide: 0xf7eC65d1…4142 → 5Hfmuhj1AHrTBJiC9zUPnJo1cfG2G52LLMwofSigBnjtto8Y. */
-export function mappedAddress(h160: string, prefix = 42): string {
-  const hex = h160.replace(/^0x/i, "");
-  if (!/^[0-9a-fA-F]{40}$/.test(hex)) throw new Error("Not a 0x address");
-  const body = new Uint8Array(33);
-  body[0] = prefix;
-  for (let i = 0; i < 20; i++) body[1 + i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
-  body.fill(0xee, 21);
-  const pre = new TextEncoder().encode("SS58PRE");
-  const msg = new Uint8Array(pre.length + body.length); msg.set(pre); msg.set(body, pre.length);
-  const sum = blake2b(msg, { dkLen: 64 });
-  const out = new Uint8Array(35); out.set(body); out[33] = sum[0]; out[34] = sum[1];
-  return base58(out);
-}
+export const mappedAddress = (h160: string, prefix = 42): string => encodeSs58(evmAccountId(h160), prefix);

@@ -187,6 +187,58 @@ test("not enough POT: the app counts the amount, the deposit and the gas before 
   assert.equal(await C.shareBalance(kit, id, poor), 2n);
 });
 
+test("Portaldot Wallet: what it holds comes from storage, it only buys, pays and claims, and each signature is recorded", async () => {
+  const wallets = await vite.ssrLoadModule("/src/lib/wallets.ts");
+  const W = await vite.ssrLoadModule("/src/lib/portaldotWallet.ts");
+  const { walletTxsFor } = await vite.ssrLoadModule("/src/lib/walletLog.ts");
+  const own = await vite.ssrLoadModule("/src/lib/ownAddress.ts");
+
+  // holdings, listings and issued invoices are found from storage alone: the same as the events say for an EVM wallet
+  for (const who of [ann, bob, poor]) {
+    const found = new Set(await C.stateInvoiceIds(kit, who)), rows = await C.loadRowsById(kit, await C.walletInvoiceIds(kit, who, fromBlock), fromBlock);
+    const held = await C.loadBalances(kit, who, rows);
+    for (const r of rows) if (held.get(r.id) > 0n) assert.ok(found.has(r.id), `#${r.id} held by ${who}`);
+    for (const l of await C.loadListings(kit, fromBlock)) if (l.seller === who) assert.ok(found.has(l.receiptId));
+  }
+  assert.deepEqual(await C.stateInvoiceIds(kit, getAddress("0x00000000000000000000000000000000000000aa")), []);
+
+  const ss58 = "5FqGjqGutGqtLy7bJxjsYhS6r6LhQSQoFTnJRpWEs74FnXPC", me = "0x75EeA3704f9D0f71B51E76f09b7eBC2055735880";
+  const before = wallets.selected();
+  globalThis.window = { injectedWeb3: { "portaldot extension": { enable: async () => ({ accounts: { get: async () => [{ address: ss58 }] }, signer: {} }) } } };
+  wallets.select({ id: "portaldot", name: "Portaldot Wallet", provider: W.portaldotProvider });
+  const real = C.substrateModule.load;
+  try {
+    assert.equal(await C.connect(), me);
+    assert.equal(own.ownNativeAddress(me), ss58); // its own account, never the padded address
+    assert.equal(own.ownNativeAddress(ann), "");
+
+    for (const refused of [() => C.issueInvoice(me, kit, { shares: "1", face: "1", kind: 0, note: "x" }), () => C.redeem(me, kit, 1), () => C.listShares(me, kit, 1, "1", "1"), () => C.cancelListing(me, kit, 1), () => C.deployKit(me)])
+      await assert.rejects(refused(), /^Error: Use MetaMask or OKX for this$/);
+
+    wallets.select(before);
+    const { id } = await C.issueInvoice(ann, kit, { shares: "10", face: "1", kind: 0, note: "For Portaldot Wallet" });
+    wallets.select({ id: "portaldot", name: "Portaldot Wallet", provider: W.portaldotProvider });
+
+    let got, fail = false;
+    C.substrateModule.load = async () => ({ sendWithPortaldot: async (call, progress) => {
+      got = call;
+      progress({ hash: "0xaa1", state: "pending" });
+      if (fail) throw Object.assign(new Error("The transaction failed on-chain (revive.ContractReverted)."), { hash: "0xaa1", block: 2 });
+      return { hash: "0xaa1", block: 1, fee: 5n };
+    } });
+    const states = []; const off = C.onTx((e) => states.push(e.state));
+    assert.deepEqual(await C.settle(me, kit, id), { hash: "0xaa1", value: E18 });
+    assert.deepEqual([got.from, got.value, got.kit, got.action, got.data.slice(0, 10)], [ss58, E18, kit, `Pay invoice #${id}`, "0x8df82800"]);
+    assert.deepEqual(walletTxsFor(1337, kit, me).map((t) => [t.action, t.id, t.value, t.status, t.block, t.fee]), [["settle", id, E18.toString(), "confirmed", 1, "5"]]);
+    fail = true;
+    await assert.rejects(C.settle(me, kit, id), (e) => e instanceof C.TxError && /ContractReverted.*tx 0xaa1/.test(C.explain(e)));
+    assert.equal(walletTxsFor(1337, kit, me)[0].status, "failed");
+    assert.deepEqual(states, ["pending", "pending"]); // progress reaches the app's toasts
+    off();
+    await assert.rejects(C.settle(ann, kit, id), /account in Portaldot Wallet changed/);
+  } finally { C.substrateModule.load = real; wallets.select(before); delete globalThis.window; }
+});
+
 test("another contract or an empty address is refused as not this PotKit", async () => {
   await assert.rejects(C.loadRows(bob), (e) => C.isNoCode(e));
 });

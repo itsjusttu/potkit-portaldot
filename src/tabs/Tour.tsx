@@ -4,6 +4,7 @@ import { FaucetButton } from "../Faucet";
 import { FundWithIBridge } from "../IBridge";
 import type { Ctx, Tab } from "./ctx";
 import { IS_TESTNET, NETWORK, TOKEN } from "../lib/network";
+import { walletTxsFor } from "../lib/walletLog";
 
 const KEY = "potkit.tour.hidden";
 const same = (a?: string, b?: string) => Boolean(a && b && a.toLowerCase() === b.toLowerCase());
@@ -12,11 +13,13 @@ export type Step = { t: string; d: string; done: boolean; go?: [string, Tab, Rec
 /** The lifecycle steps, each ticked only from on-chain state for the connected wallet. */
 export function lifecycleSteps(c: Ctx): Step[] {
   const me = c.account;
-  const mine = (kind: string) => c.events.some((e) => e.kind === kind && same(e.actors[0], me));
+  // Portaldot Wallet's transactions are in no event log: its own record in this browser stands for them
+  const signed = c.pot && c.addrs ? walletTxsFor(NETWORK.id, c.addrs.vault, me).filter((t) => t.status === "confirmed").map((t) => t.action) : [];
+  const mine = (kind: string) => signed.some((a) => a === kind) || c.events.some((e) => e.kind === kind && same(e.actors[0], me));
   const issued = c.rows.some((r) => same(r.depositor, me)) || mine("lock");
   const listed = c.listings.some((l) => same(l.seller, me)) || mine("list");
   const bought = mine("buy");
-  const settledMine = c.events.some((e) => e.kind === "settle" && (same(e.actors[0], me) || c.rows.some((r) => r.id === e.id && same(r.depositor, me))));
+  const settledMine = mine("settle") || c.events.some((e) => e.kind === "settle" && (same(e.actors[0], me) || c.rows.some((r) => r.id === e.id && same(r.depositor, me))));
   const claimed = mine("claim");
   const firstOpen = c.rows.find((r) => same(r.depositor, me) && !r.redeemed && !r.settle.settled);
   return [

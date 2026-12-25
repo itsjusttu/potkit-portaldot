@@ -8,7 +8,8 @@ import { day, download, issuerName, SettleBadge, Term, txBlock, Why } from "./sh
 import { ReceiptThumb } from "./ReceiptThumb";
 import { toCsv, toIcs } from "./insights";
 import { SkelRows } from "./Explore";
-import { TOKEN } from "../lib/network";
+import { NETWORK, TOKEN } from "../lib/network";
+import { walletTxsFor } from "../lib/walletLog";
 
 /** Portfolio grouped like a brokerage account: balances first, then what can be claimed, the shares held,
     open listings and the receipts this wallet issued. Every row states its next step. */
@@ -16,6 +17,7 @@ export function Portfolio({ c }: { c: Ctx }) {
   const [receiptScope, setReceiptScope] = useState<"active" | "history">("active");
   const dis = Boolean(c.busy) || c.gated;
   const why = txBlock(c);
+  const off = Boolean(c.evmOnly); // Portaldot Wallet: claim only, no list, close or redeem
   const me = c.account.toLowerCase();
   const pctOf = (bal: bigint, supply: bigint) => { if (supply <= 0n) return "0"; const bps = (bal * 10000n) / supply; return (Number(bps) / 100).toFixed(bps % 10n === 0n ? 1 : 2); };
   const holdings = c.rows.filter((r) => (c.held.get(r.id) ?? 0n) > 0n);
@@ -24,12 +26,14 @@ export function Portfolio({ c }: { c: Ctx }) {
   const myListings = c.listings.filter((l) => l.seller.toLowerCase() === me);
   const claimable = c.rows.filter((r) => r.settle.settled && !r.redeemed && (c.claims.get(r.id) ?? 0n) > 0n);
   const isDepositor = (r: Row) => r.depositor.toLowerCase() === me;
-  const redeemBtn = (r: Row) => <button className="btn sm" disabled={dis} onClick={() => void c.run(`red${r.id}`, async () => { const h = await redeem(c.ready(), c.addrs!.vault, r.id); c.note("Redeemed", `#${r.id} cleared`, h); })}>{c.busy === `red${r.id}` ? "Redeeming…" : "Redeem"}</button>;
+  const redeemBtn = (r: Row) => <button className="btn sm" disabled={dis || off} title={c.evmOnly || undefined} onClick={() => void c.run(`red${r.id}`, async () => { const h = await redeem(c.ready(), c.addrs!.vault, r.id); c.note("Redeemed", `#${r.id} cleared`, h); })}>{c.busy === `red${r.id}` ? "Redeeming…" : "Redeem"}</button>;
   const dec = 18; // native POT
   const valueAt = (id: number, bal: bigint) => { const r = c.rows.find((x) => x.id === id); return r ? faceOfShares(r, bal) : 0n; };
   // cost basis from on-chain Bought events where you were the buyer
   const buys = new Map<number, { shares: bigint; cost: bigint }>();
   for (const e of c.events) if (e.kind === "buy" && e.actors[0]?.toLowerCase() === me) { const b = buys.get(e.id) ?? { shares: 0n, cost: 0n }; buys.set(e.id, { shares: b.shares + (e.amount ?? 0n), cost: b.cost + (e.value ?? 0n) }); }
+  // purchases signed with Portaldot Wallet are in no event log: their price is in this browser's own record
+  if (c.pot && c.addrs) for (const t of walletTxsFor(NETWORK.id, c.addrs.vault, c.account)) if (t.action === "buy" && t.status === "confirmed") { const b = buys.get(t.id) ?? { shares: 0n, cost: 0n }; buys.set(t.id, { shares: b.shares + BigInt(t.shares ?? "0"), cost: b.cost + BigInt(t.value) }); }
   const listedOf = (id: number) => myListings.filter((l) => l.receiptId === id).reduce((s, l) => s + l.remaining, 0n);
   const totalValue = holdings.reduce((s, r) => s + valueAt(r.id, c.held.get(r.id) ?? 0n), 0n) + myListings.reduce((s, l) => { const r = c.rows.find((x) => x.id === l.receiptId); return r && !r.settle.settled ? s + faceOfShares(r, l.remaining) : s; }, 0n);
   const claimTotal = claimable.reduce((s, r) => s + (c.claims.get(r.id) ?? 0n), 0n);
@@ -74,15 +78,16 @@ export function Portfolio({ c }: { c: Ctx }) {
     const cl = c.claims.get(r.id) ?? 0n;
     if (r.settle.settled && cl > 0n) return { text: "Paid. Claim your part", act: claimBtn(r, false) };
     if (r.settle.settled) return { text: "Paid and claimed", act: null };
-    if (r.status === "Overdue") return { text: "Past due, unpaid. Wait for settlement or sell.", act: <button className="btn sm" onClick={() => c.setTab("trade", { sell: String(r.id) })}>Sell shares</button> };
-    return { text: "Waiting for the debtor to pay", act: <button className="btn sm" onClick={() => c.setTab("trade", { sell: String(r.id) })}>Sell shares</button> };
+    const sell = <><button className="btn sm" disabled={off} onClick={() => c.setTab("trade", { sell: String(r.id) })}>Sell shares</button><Why text={c.evmOnly} /></>;
+    if (r.status === "Overdue") return { text: "Past due, unpaid. Wait for settlement or sell.", act: sell };
+    return { text: "Waiting for the debtor to pay", act: sell };
   };
   const receiptStep = (r: Row) => {
     if (r.redeemed) return { text: "Lifecycle complete", act: <button className="btn sm" onClick={() => c.setTab("verify", { id: String(r.id) })}>Verify</button> };
-    if (r.settle.settled && r.supply === 0n && isDepositor(r)) return { text: "Paid and every share claimed. Redeem to get your storage deposit back", act: redeemBtn(r) };
+    if (r.settle.settled && r.supply === 0n && isDepositor(r)) return { text: "Paid and every share claimed. Redeem to get your storage deposit back", act: <>{redeemBtn(r)}<Why text={c.evmOnly} /></> };
     if (r.settle.settled) return { text: `Paid. ${fmtShares(r.supply)} ${shareUnit(r.supply)} still unclaimed; redeem waits until every holder has claimed`, act: <button className="btn sm" onClick={() => c.setTab("verify", { id: String(r.id) })}>Verify</button> };
-    if ((c.held.get(r.id) ?? 0n) === issuedSupply(r)) return { text: `Live. List shares to raise ${TOKEN}, or redeem to remove the invoice`, act: <div className="row"><button className="btn sm" onClick={() => c.setTab("trade", { sell: String(r.id) })}>List shares</button>{redeemBtn(r)}</div> };
-    return { text: listedOf(r.id) > 0n ? "Shares on the market" : "Live. Some shares are with buyers", act: <button className="btn sm" onClick={() => c.setTab("trade", { sell: String(r.id) })}>{listedOf(r.id) > 0n ? "Manage listing" : "List shares"}</button> };
+    if ((c.held.get(r.id) ?? 0n) === issuedSupply(r)) return { text: `Live. List shares to raise ${TOKEN}, or redeem to remove the invoice`, act: <div className="row"><button className="btn sm" disabled={off} onClick={() => c.setTab("trade", { sell: String(r.id) })}>List shares</button>{redeemBtn(r)}<Why text={c.evmOnly} /></div> };
+    return { text: listedOf(r.id) > 0n ? "Shares on the market" : "Live. Some shares are with buyers", act: <><button className="btn sm" disabled={off} onClick={() => c.setTab("trade", { sell: String(r.id) })}>{listedOf(r.id) > 0n ? "Manage listing" : "List shares"}</button><Why text={c.evmOnly} /></> };
   };
 
   return (
@@ -90,7 +95,7 @@ export function Portfolio({ c }: { c: Ctx }) {
       {head}
       {partial}
       <section className="pf2-balances" aria-label="Balances">
-        <div><span>Wallet balance</span><strong title={c.usdBal || undefined}>{c.native === null ? (c.nativeLoading ? "…" : "—") : `${(Number(c.native) / 1e18).toLocaleString("en-US", { maximumFractionDigits: 4 })} ${TOKEN}`}</strong><small>Native {TOKEN} for buying and gas</small></div>
+        <div><span>Wallet balance</span><strong title={c.usdBal || undefined}>{c.native === null ? (c.nativeLoading ? "…" : "—") : `${(Number(c.native) / 1e18).toLocaleString("en-US", { maximumFractionDigits: 4 })} ${TOKEN}`}</strong><small>{c.pot ? `Spendable after the 0.1 ${TOKEN} minimum · balance ${fmt(c.pot.total / 10n ** 8n, 6)}` : `Native ${TOKEN} for buying and gas`}</small></div>
         <div className={claimTotal > 0n ? "is-claim" : ""}><span><Term k="claim">Claimable now</Term></span><strong>{fmt(claimTotal, dec)} {TOKEN}</strong><small>{claimable.length ? `${claimable.length} paid invoice${claimable.length === 1 ? "" : "s"}` : "No payouts waiting"}</small></div>
         <div><span><Term k="share">Shares held</Term></span><strong><span className="num">{holdings.length}</span> position{holdings.length === 1 ? "" : "s"}</strong><small>{fmt(totalValue, dec)} {TOKEN} at face value · estimate, incl. listed</small></div>
         <div><span><Term k="receipt">Invoices issued</Term></span><strong><span className="num">{activeReceipts.length}</span> active</strong><small>{historyReceipts.length} completed</small></div>
@@ -118,7 +123,7 @@ export function Portfolio({ c }: { c: Ctx }) {
                   <td data-label="Status"><div className="tags"><SettleBadge r={r} terms={false} /></div></td>
                   <td data-label="Your shares" className="num" title={units(bal)}><b>{approxShares(bal)}</b><small className="muted"> {pctOf(bal, issuedSupply(r))}% of {fmtShares(issuedSupply(r))}</small>{listedOf(r.id) > 0n && <small className="muted">+{fmtShares(listedOf(r.id))} listed</small>}</td>
                   <td data-label="Face-value estimate" className="num">{v ? `${fmt(v, dec)} ${TOKEN}` : "—"}</td>
-                  <td data-label="Bought for" className="num">{b ? `${fmt(b.cost, dec)} ${TOKEN}` : <span className="muted">Issued to you</span>}</td>
+                  <td data-label="Bought for" className="num">{b ? `${fmt(b.cost, dec)} ${TOKEN}` : <span className="muted" title={isDepositor(r) ? undefined : "No purchase record found"}>{isDepositor(r) ? "Issued to you" : "—"}</span>}</td>
                   <td data-label="Next step"><span className="pf2-step">{step.text}</span></td>
                   <td className="acts"><div className="row">{step.act}</div>{dis && r.settle.settled && (c.claims.get(r.id) ?? 0n) > 0n && <Why text={why} />}</td>
                 </tr>
@@ -134,7 +139,7 @@ export function Portfolio({ c }: { c: Ctx }) {
           <div className="tscroll"><table className="rtable"><thead><tr><th scope="col">Invoice</th><th scope="col" className="num">Unsold</th><th scope="col" className="num">Price / share</th><th scope="col" className="num">Asking total</th><th scope="col"><span className="sr-only">Action</span></th></tr></thead><tbody>
             {myListings.map((l) => { const r = c.rows.find((x) => x.id === l.receiptId); return (
               <tr key={l.lid}><td data-label="Invoice"><div className="rcell"><ReceiptThumb id={l.receiptId} status={r?.status ?? "Pending"} /><div><b>#{l.receiptId} · {r?.note}</b><small className="muted">{l.remaining === 0n ? "Sold out" : r?.settle.settled ? "Paid: take the shares back, then claim" : "Open"}</small></div></div></td><td data-label="Unsold" className="num">{fmtShares(l.remaining)}</td><td data-label="Price / share" className="num">{fmt(l.price, 18)} {TOKEN}</td><td data-label="Asking total" className="num">{fmt(l.price * l.remaining, 18)} {TOKEN}</td>
-                <td className="acts"><button className="btn sm" disabled={dis} onClick={() => void c.run(`cancel${l.lid}`, async () => { const h = await cancelListing(c.ready(), c.market as Address, l.receiptId); c.note("Listing closed", `#${l.receiptId}`, h); })}>{c.busy === `cancel${l.lid}` ? "Closing…" : l.remaining === 0n ? "Close" : r?.settle.settled ? "Take shares back" : "Cancel listing"}</button><Why text={why} /></td></tr>
+                <td className="acts"><button className="btn sm" disabled={dis || off} onClick={() => void c.run(`cancel${l.lid}`, async () => { const h = await cancelListing(c.ready(), c.market as Address, l.receiptId); c.note("Listing closed", `#${l.receiptId}`, h); })}>{c.busy === `cancel${l.lid}` ? "Closing…" : l.remaining === 0n ? "Close" : r?.settle.settled ? "Take shares back" : "Cancel listing"}</button><Why text={c.evmOnly || why} /></td></tr>
             ); })}
           </tbody></table></div>
         </section>

@@ -87,7 +87,7 @@ export function Pay({ c }: { c: Ctx }) {
               <div className="pay-ack-done"><p><Ico n="check" size={16} /> Signed. Send this link back to the issuer; anyone who opens it can check the signature.</p><code className="mono">{signed}</code><button className="btn sm" onClick={() => copy(signed, "Acknowledged link")}><Ico n="copy" /> Copy link</button></div>
             ) : (
               <><p className="muted">Are you the debtor? Sign once to confirm you owe this invoice on these terms. It is a free wallet signature, not a transaction, and it moves no funds.</p>
-                <button className="btn sm" disabled={busy || Boolean(signBlock && c.account)} onClick={() => void sign()}>{busy ? "Confirm in wallet…" : !c.account ? "Connect wallet to sign" : "Sign acknowledgement"}</button><Why text={signBlock} /></>
+                <button className="btn sm" disabled={busy || Boolean(c.evmOnly) || Boolean(signBlock && c.account)} onClick={() => void sign()}>{busy ? "Confirm in wallet…" : !c.account ? "Connect wallet to sign" : "Sign acknowledgement"}</button><Why text={c.evmOnly || signBlock} /></>
             )}
           </section>
         </article>

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import type { Address } from "viem";
-import { fmt, formatNative, KINDS, mappedAddress, short, units, type ChainEvent, type Row } from "../lib/chain";
+import { fmt, formatNative, KINDS, short, units, type ChainEvent, type Row } from "../lib/chain";
+import { ownNativeAddress } from "../lib/ownAddress";
+import { useNativeAddress } from "../hooks/useNativeAddress";
 import { fmtShares, shareUnit } from "../lib/shares";
 import { Addr, Ico, toast } from "../AppUi";
 import { FaucetButton } from "../Faucet";
@@ -28,6 +30,9 @@ export function Profile({ c }: { c: Ctx }) {
   const target = (c.param("profile") || me) as Address | "";
   const isOwner = same(target, me);
   const publicView = !isOwner;
+  // someone else's 5… address comes from the chain, and is left out when it is not certain
+  const theirs = useNativeAddress(publicView ? target : "");
+  const own = isOwner ? ownNativeAddress(target) : "";
   const [profile, setProfile] = useState<LocalProfile>(() => target ? savedProfile(target) : emptyProfile);
   const [editing, setEditing] = useState(false);
   const [roleTab, setRoleTab] = useState<"issuer" | "investor">("issuer");
@@ -112,7 +117,7 @@ export function Profile({ c }: { c: Ctx }) {
         <div className="profile-avatar" style={avatarStyle(target, isOwner ? profile.avatar : "")} aria-label="Wallet avatar" />
         <div className="pr-id-main">
           <div className="pr-title"><h1>{publicView ? short(target) : profile.name || short(target)}</h1>{roleIssuer && <span className="pr-role">Issuer</span>}{roleInvestor && <span className="pr-role">Investor</span>}</div>
-          <div className="pr-addr"><span>EVM <Addr a={target} /></span>{publicView && <span>Portaldot <b className="mono">{short(mappedAddress(target))}</b><button type="button" className="profile-copy" aria-label="Copy mapped Portaldot address" onClick={() => void copy(mappedAddress(target), "mapped")}>{copied === "mapped" ? "Copied" : "Copy"}</button></span>}</div>
+          <div className="pr-addr"><span>EVM <Addr a={target} /></span>{publicView && (theirs ? <span>Portaldot <b className="mono" title={theirs}>{short(theirs)}</b><button type="button" className="profile-copy" aria-label="Copy Portaldot address" onClick={() => void copy(theirs, "mapped")}>{copied === "mapped" ? "Copied" : "Copy"}</button></span> : <span className="muted">{theirs === null ? "Portaldot address not certain, so none is shown" : "Reading Portaldot address…"}</span>)}</div>
           {!publicView && profile.bio && <p className="pr-bio">{profile.bio}</p>}
           <small className="pr-note">{publicView ? "Public chain record. Identity details are not published." : "Name, bio and avatar are saved in this browser only."}</small>
         </div>
@@ -161,9 +166,9 @@ export function Profile({ c }: { c: Ctx }) {
         <div className="pr-col">
           {!publicView && <section className="pr-card" aria-labelledby="pr-gas">
             <header><h2 id="pr-gas">Gas &amp; network</h2><span className={`pr-net ${c.chainOk ? "ok" : c.chainOk === false ? "bad" : ""}`}><i />{c.chainOk ? "Portaldot V3" : c.chainOk === false ? "Wrong network" : "Not verified"}</span></header>
-            <div className="pr-gas-bal"><span>Available {GAS_SYMBOL}</span><b className="num">{c.native !== null ? formatNative(c.native) : c.nativeLoading ? "Reading balance…" : c.nativeError ? "Balance unavailable" : "Connect wallet"}</b></div>
+            <div className="pr-gas-bal"><span>{c.pot ? `Spendable ${GAS_SYMBOL}` : `Available ${GAS_SYMBOL}`}</span><b className="num">{c.native !== null ? formatNative(c.native) : c.nativeLoading ? "Reading balance…" : c.nativeError ? "Balance unavailable" : "Connect wallet"}</b></div>
             {c.chainOk !== true && <div className="pr-gas-net"><small>Switch to chain {NETWORK.id} to transact.</small><button type="button" className="btn sm" disabled={Boolean(c.busy)} onClick={c.switchNetwork}>{c.busy === "net" ? "Switching…" : "Switch network"}</button></div>}
-            <div className="pr-faucet">{IS_TESTNET ? <><small>Fund gas to this mapped account</small><div className="profile-faucet-account"><code>{mappedAddress(target)}</code><button type="button" className="profile-copy" aria-label="Copy mapped gas account" onClick={() => void copy(mappedAddress(target), "mapped")}>{copied === "mapped" ? "Copied" : "Copy"}</button></div><FaucetButton account={target} compact hideManualAddress onFunded={() => void c.refresh()} /></> : <FundWithIBridge account={target} />}<a className="pr-link" href={`https://node-console.portaldot.dev/?rpc=${encodeURIComponent(NETWORK.nodeWs)}#/accounts`} target="_blank" rel="noreferrer">Node console accounts <Ico n="ext" size={13} /></a></div>
+            <div className="pr-faucet">{c.pot && <small>Balance {fmt(c.pot.total / 10n ** 8n, 6)} {TOKEN}; 0.1 {TOKEN} must stay in the account.</small>}{IS_TESTNET ? <><small>{c.pot ? "Your Portaldot Wallet account" : "Fund gas to this mapped account"}</small>{own && <div className="profile-faucet-account"><code>{own}</code><button type="button" className="profile-copy" aria-label="Copy gas account" onClick={() => void copy(own, "mapped")}>{copied === "mapped" ? "Copied" : "Copy"}</button></div>}<FaucetButton account={target} compact hideManualAddress onFunded={() => void c.refresh()} /></> : <FundWithIBridge account={target} />}<a className="pr-link" href={`https://node-console.portaldot.dev/?rpc=${encodeURIComponent(NETWORK.nodeWs)}#/accounts`} target="_blank" rel="noreferrer">Node console accounts <Ico n="ext" size={13} /></a></div>
           </section>}
 
           <section className="pr-card" aria-labelledby="pr-badges">

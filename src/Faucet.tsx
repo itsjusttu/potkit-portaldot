@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { mappedAddress, portaldot } from "./lib/chain";
+import { portaldot } from "./lib/chain";
+import { ownNativeAddress } from "./lib/ownAddress";
+import { isPortaldot } from "./lib/wallets";
 import { Ico } from "./AppUi";
 import { L } from "./docs/Chrome";
 import { GAS_SYMBOL, IS_TESTNET, TOKEN } from "./lib/network";
@@ -30,10 +32,11 @@ export function FaucetButton({ account, onFunded, compact = false, hideManualAdd
   const [st, setSt] = useState<Status | null | undefined>(undefined); // undefined = loading
   const [ph, setPh] = useState<Phase>({ s: "idle" });
   const [copied, setCopied] = useState(false);
-  let mapped = "";
-  try { mapped = mappedAddress(account); } catch { /* not an address */ }
+  const mapped = ownNativeAddress(account);
+  // the faucet sends from the EVM side, where an account not yet on chain resolves to a different address: never ask it for a Portaldot Wallet
+  const substrate = isPortaldot();
 
-  const load = useCallback(async () => setSt(await getStatus(account)), [account]);
+  const load = useCallback(async () => setSt(substrate ? null : await getStatus(account)), [account, substrate]);
   useEffect(() => { setPh({ s: "idle" }); setSt(undefined); void load(); }, [load]);
 
   const request = async () => {
@@ -53,14 +56,14 @@ export function FaucetButton({ account, onFunded, compact = false, hideManualAdd
   const manual = (why: ReactNode) => (
     <div className={`faucet off ${compact ? "compact" : ""}`}>
       {why ? <p className="muted small">{why}</p> : null}
-      {!hideManualAddress && <p className="muted small">Mapped Portaldot account for manual gas funding:</p>}
+      {!hideManualAddress && mapped && <p className="muted small">{substrate ? "Your Portaldot Wallet account:" : "Mapped Portaldot account for manual gas funding:"}</p>}
       {mapped && !hideManualAddress && <p className="tl-hash"><span className="mono">{mapped}</span>
         <button className="wp-copy" aria-label="Copy mapped gas account" onClick={copy}><Ico n={copied ? "check" : "copy"} size={14} />{copied ? "Copied" : "Copy"}</button></p>}
     </div>
   );
 
   if (st === undefined) return <div className={`faucet ${compact ? "compact" : ""}`}><button className="btn sm" disabled><span className="spin" aria-hidden /> Checking faucet…</button></div>;
-  if (st === null) return manual(closed);
+  if (st === null) return manual(substrate ? <>Send {GAS_SYMBOL} to your Portaldot Wallet account. The faucet does not send to this wallet.</> : closed);
   if (!st.enabled) return manual(closed);
   if (!st.ok) return manual(st.message ?? "The gas faucet can't be reached right now. You can still fund the mapped account manually.");
 

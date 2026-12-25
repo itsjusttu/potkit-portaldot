@@ -225,7 +225,7 @@ export function Trade({ c }: { c: Ctx }) {
                     const original = initialByListing.get(x.l.lid);
                     const filled = original !== undefined && original > x.l.remaining ? original - x.l.remaining : 0n;
                     const ratio = original ? Number((filled * 10_000n) / original) / 100 : null;
-                    return <div className="trade-my-row" key={x.l.lid}><div><b>#{x.r.id}</b><small>{x.r.note}</small></div><span>{num(x.price)} {TOKEN}</span><strong className="trade-row-apr">{x.apr === null ? "—" : pct(x.apr)}</strong><div className="trade-fill"><i style={{ width: `${ratio ?? 0}%` }} /></div><small>{ratio === null ? `${fmtShares(x.l.remaining)} ${shareUnit(x.l.remaining)} remaining · fill data unavailable` : `${ratio.toFixed(0)}% · ${units(filled)}/${units(original!)} filled`}</small><button className="btn sm" disabled={dis} title={walletReason || "Cancel and return the unsold shares"} onClick={() => void c.run(`cancel${x.l.lid}`, async () => { const h = await cancelListing(c.ready(), c.market as Address, x.l.receiptId); c.note("Listing closed", `#${x.r.id}`, h); })}>{x.r.settle.settled ? "Take shares back" : "Cancel"}</button></div>;
+                    return <div className="trade-my-row" key={x.l.lid}><div><b>#{x.r.id}</b><small>{x.r.note}</small></div><span>{num(x.price)} {TOKEN}</span><strong className="trade-row-apr">{x.apr === null ? "—" : pct(x.apr)}</strong><div className="trade-fill"><i style={{ width: `${ratio ?? 0}%` }} /></div><small>{ratio === null ? `${fmtShares(x.l.remaining)} ${shareUnit(x.l.remaining)} remaining · fill data unavailable` : `${ratio.toFixed(0)}% · ${units(filled)}/${units(original!)} filled`}</small><button className="btn sm" disabled={dis || Boolean(c.evmOnly)} title={c.evmOnly || walletReason || "Cancel and return the unsold shares"} onClick={() => void c.run(`cancel${x.l.lid}`, async () => { const h = await cancelListing(c.ready(), c.market as Address, x.l.receiptId); c.note("Listing closed", `#${x.r.id}`, h); })}>{x.r.settle.settled ? "Take shares back" : "Cancel"}</button><Why text={c.evmOnly} /></div>;
                   })}
                 </div>}
               </div>
@@ -280,6 +280,7 @@ export function Trade({ c }: { c: Ctx }) {
         </section>}
         {c.market && panel === "sell" && <section className="card sell-panel" id="sell" role="tabpanel" aria-labelledby="tab-sell" aria-label="Sell shares">
           <h2><Ico n="tag" /> Sell shares</h2>
+          <Why text={c.evmOnly} />
           <p className="muted">Get {TOKEN} today. Shares are held in escrow by PotKit until sold or cancelled; buyers pay you directly in the same transaction.</p>
           {!sellable.length ? <div className="trade-sell-empty"><p className="muted">You hold no unsettled shares. Issue an invoice first.</p><button className="btn sm primary" onClick={() => c.account ? c.setTab("issue") : c.connect()}>{c.account ? "Issue invoice" : "Connect wallet"} <Ico n="arrow" /></button></div> : (
             <>
@@ -304,7 +305,7 @@ export function Trade({ c }: { c: Ctx }) {
                 </dl>
               )}
               {sellRow && <div className="trade-sell-yield"><div><span>Buyer APR estimate</span><b className="yield-text">{sellApr === null ? "— · add a future due date" : pct(sellApr)}</b></div><p>Suggested price for buyer APR</p><div className="trade-target-prices">{[10, 15, 20].map((target) => <button type="button" key={target} disabled={!sellFace || !sellDays} onClick={() => setSellPrice(targetPrice(target).toFixed(8))}><span>{target}% APR</span><b>{num(targetPrice(target), 6)}</b></button>)}</div></div>}
-              <button className="btn primary block" disabled={dis || !c.market || !sellRow || !sellValid} title={!c.market ? "Deploy PotKit from Issue before listing shares." : !sellRow ? "Choose an invoice with unpaid shares." : sellAmountError || (!sellAmtOk ? "Enter a whole number of shares." : !sellPriceOk ? `Enter a positive price in ${TOKEN}.` : walletReason)} onClick={() => {
+              <button className="btn primary block" disabled={dis || Boolean(c.evmOnly) || !c.market || !sellRow || !sellValid} title={c.evmOnly ? c.evmOnly : !c.market ? "Deploy PotKit from Issue before listing shares." : !sellRow ? "Choose an invoice with unpaid shares." : sellAmountError || (!sellAmtOk ? "Enter a whole number of shares." : !sellPriceOk ? `Enter a positive price in ${TOKEN}.` : walletReason)} onClick={() => {
                 if (!sellRow || !sellValid) { toast({ kind: "err", title: "Check the form", detail: "Enter a whole number of shares you hold and a positive price." }); return; }
                 setPending({ kind: "list", row: sellRow, amount: sellAmt.trim(), price: sellPrice.trim(), face: sellFace });
               }}>{c.busy === "list" ? "Listing…" : "List shares"}</button>
@@ -359,9 +360,9 @@ export function Trade({ c }: { c: Ctx }) {
             </dl>
             <p className="market-risk" role="note"><b>Anyone can create an invoice.</b> Check the issuer address: PotKit records terms and payment on-chain, but does not verify the invoice behind them, and payment is not guaranteed.</p>
             {sel.l.seller === c.account ? (
-                <button className="btn block" disabled={dis} title={walletReason} onClick={() => void c.run(`cancel${sel.l.lid}`, async () => {
+                <><button className="btn block" disabled={dis || Boolean(c.evmOnly)} title={c.evmOnly || walletReason} onClick={() => void c.run(`cancel${sel.l.lid}`, async () => {
                 const h = await cancelListing(c.ready(), c.market as Address, sel.l.receiptId); c.note("Listing closed", `#${sel.r.id}`, h); setOpen(null);
-              })}>{c.busy === `cancel${sel.l.lid}` ? "Cancelling…" : sel.r.settle.settled ? "Take shares back" : "Cancel listing"}</button>
+              })}>{c.busy === `cancel${sel.l.lid}` ? "Cancelling…" : sel.r.settle.settled ? "Take shares back" : "Cancel listing"}</button><Why text={c.evmOnly} /></>
             ) : sel.state === "Settled" || sel.state === "Overdue" ? <ClosedWhy state={sel.state} onPortfolio={() => c.setTab("portfolio")} /> : (
               <div className="buy-panel">
                 <label htmlFor="b-amt">Shares to buy</label>
@@ -374,7 +375,7 @@ export function Trade({ c }: { c: Ctx }) {
                   <div className="you-get"><dt>You receive now</dt><dd className="num">{buyValid ? `${buyAmount} shares of #${sel.r.id}` : "—"}</dd></div>
                   <div><dt>Payout if fully paid</dt><dd className="num">{sel.face && buyValid ? `${fmt(buyPayout, 18)} ${TOKEN}` : "—"}</dd></div>
                   <FeeRows after={buyNet} num="num" />
-                  <div><dt>Your {TOKEN}</dt><dd className="num" title={c.usdBal || undefined}>{c.native === null ? "—" : `${num(Number(c.native) / 1e18, 4)} ${TOKEN}`}</dd></div>
+                  <div><dt>{c.pot ? `Your spendable ${TOKEN}` : `Your ${TOKEN}`}</dt><dd className="num" title={c.usdBal || undefined}>{c.native === null ? "—" : `${num(Number(c.native) / 1e18, 4)} ${TOKEN}`}</dd></div>
                 </dl>
                 <LossNote after={buyNet} />
                 {buyShort && c.account && (

@@ -302,6 +302,7 @@ Contract builds generate `src/generated/` (`npm run compile`, pinned `solc` 0.8.
 - A default and recovery policy, including partial payments.
 - Refusing purchases after the due date, and an answer to the lock case that is worth its deposit.
 - An indexer, optional stablecoin settlement, and compliance integrations.
+- Portaldot Wallet, later step: a server-side index of its transactions, so they appear in shared history and charts (today they are saved only in the signer's browser).
 
 ## For Portaldot builders
 What building PotKit taught us about V3 (pallet-revive).
@@ -324,7 +325,8 @@ No third-party Solidity or Yul code is used in the contract (`PotKit.yul` is ori
 |---|---|---|---|
 | react, react-dom | 19.x | MIT | UI |
 | viem | 2.57 | MIT | RPC, ABI encoding, wallet calls |
-| @noble/hashes | 1.8 | MIT | blake2b for the mapped `5…` account |
+| @noble/hashes | 1.8 | MIT | blake2b for `5…` addresses and node storage keys |
+| @polkadot/api | 16.5 | Apache-2.0 | Portaldot Wallet signing (`revive.call`); loaded only when that wallet is connected |
 | @privy-io/react-auth | 3.50.0 (pinned) | Apache-2.0 | optional wallet connect; loaded only when `VITE_PRIVY_APP_ID` is set, signing stays in the app's own code |
 | @stripe/stripe-js | 1.54.2 | MIT | required by the Privy bundle at build time; PotKit takes no payments |
 | lenis | 1.3 | MIT | still listed in package.json; not imported by the current pages |

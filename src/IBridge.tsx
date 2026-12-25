@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { mappedAddress, short } from "./lib/chain";
+import { short } from "./lib/chain";
+import { ownNativeAddress } from "./lib/ownAddress";
 import { Ico, toast } from "./AppUi";
 import { TOKEN } from "./lib/network";
 
@@ -9,8 +10,8 @@ const IBRIDGE_URL = "https://bridge.portaldot.dev";
 /** The connected wallet's Portaldot receive address, with what to do with it on iBridge. */
 export function FundWithIBridge({ account }: { account: string }) {
   const [copied, setCopied] = useState(false);
-  let address = "";
-  try { address = mappedAddress(account); } catch { return null; }
+  const address = ownNativeAddress(account);
+  if (!address) return null;
   const copy = async () => {
     try { await navigator.clipboard.writeText(address); setCopied(true); window.setTimeout(() => setCopied(false), 1300); }
     catch { toast({ kind: "err", title: "Copy failed", detail: address }); }

@@ -6,6 +6,7 @@ import coinbase from "../assets/wallets/coinbase.svg";
 import trust from "../assets/wallets/trust.svg";
 import bitget from "../assets/wallets/bitget.png";
 import brave from "../assets/wallets/brave.svg";
+import { PORTALDOT_ID, PORTALDOT_INSTALL, PORTALDOT_NAME, portaldotExtension, portaldotProvider } from "./portaldotWallet";
 const LOGO: Record<string, string> = { "io.metamask": metamask, "com.okex.wallet": okx, "app.phantom": phantom, "io.rabby": rabby, "com.coinbase.wallet": coinbase, "com.trustwallet.app": trust, "com.bitget.web3": bitget, "com.brave.wallet": brave };
 // Wallet discovery: EIP-6963 first, then known injected globals. The selected provider is used for every write.
 export type Eip1193 = {
@@ -75,6 +76,9 @@ export function listWallets(): WalletOption[] {
     const p = (() => { try { return k.detect(w); } catch { return undefined; } })();
     return { id: k.id, name: k.name, icon: LOGO[k.id], badge: k.badge, install: k.install, provider: p, via: p ? "injected" : undefined };
   });
+  // Portaldot Wallet is a Substrate extension (window.injectedWeb3), listed after MetaMask and OKX
+  const found = portaldotExtension();
+  out.splice(2, 0, { id: PORTALDOT_ID, name: PORTALDOT_NAME, badge: { letter: "P", bg: "#16233B", fg: "#fff" }, install: PORTALDOT_INSTALL, provider: found ? portaldotProvider : undefined, via: found ? "injected" : undefined });
   for (const [rdns, a] of announced) {
     if (KNOWN.some((k) => k.id === rdns)) continue;
     out.push({ id: rdns, name: a.info.name, icon: safeIcon(a.info.icon), badge: { letter: a.info.name.slice(0, 1).toUpperCase(), bg: "#2a2a35", fg: "#fff" }, provider: a.provider, via: "eip6963" });
@@ -89,6 +93,8 @@ export function listWallets(): WalletOption[] {
 const KEY = "potkit.wallet";
 let current: WalletOption | null = null;
 export const selected = () => current;
+/** The wallet in use signs on the Substrate side: see ./portaldotWallet. */
+export const isPortaldot = () => current?.id === PORTALDOT_ID;
 export const selectedProvider = () => current?.provider ?? null;
 export function select(w: WalletOption | null) {
   current = w;

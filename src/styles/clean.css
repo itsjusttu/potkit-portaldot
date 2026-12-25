@@ -287,3 +287,23 @@ html[data-route="app"][data-theme="light"] .toast :is(.muted, .t-hash, .t-copy, 
 html[data-route="app"][data-theme="light"] .toast .t-ico { color: var(--bk-open) !important; }
 html[data-route="app"][data-theme="light"] .toast.ok .t-ico { color: var(--bk-ok) !important; }
 html[data-route="app"][data-theme="light"] .toast.err .t-ico { color: var(--bk-late) !important; }
+
+/* Portaldot Wallet: balance card shown while it is connected */
+html[data-route="app"] .shell .potw { --p-bg: #141A22; --p-line: rgba(226, 220, 206, .14); --p-ink: #ECE7DD; --p-muted: #A3AAB5; display: grid; gap: .65rem; min-width: 0; margin: 0 0 1rem; padding: .9rem 1rem; border: 1px solid var(--p-line); border-radius: 10px; background: var(--p-bg); color: var(--p-ink); font-size: .86rem; line-height: 1.55; }
+html[data-route="app"][data-theme="light"] .shell .potw { --p-bg: var(--bk-surface); --p-line: var(--bk-line); --p-ink: var(--bk-ink); --p-muted: var(--bk-muted); }
+html[data-route="app"] .shell .potw header { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+html[data-route="app"] .shell .potw header .btn { margin-left: auto; }
+html[data-route="app"] .shell .potw select { max-width: 100%; }
+html[data-route="app"] .shell .potw-figures { display: flex; flex-wrap: wrap; gap: .5rem 2.5rem; margin: 0; }
+html[data-route="app"] .shell .potw-figures dt { color: var(--p-muted); font-size: .76rem; }
+html[data-route="app"] .shell .potw-figures dd { margin: 0; font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+html[data-route="app"] .shell .potw p { margin: 0; }
+html[data-route="app"] .shell .potw-addr { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-width: 0; }
+html[data-route="app"] .shell .potw-addr > span { color: var(--p-muted); }
+html[data-route="app"] .shell .potw-addr code { overflow-wrap: anywhere; min-width: 0; }
+html[data-route="app"] .shell .potw-notes { display: grid; gap: .25rem; margin: 0; padding: .6rem 0 0 1.1rem; border-top: 1px solid var(--p-line); color: var(--p-muted); }
+html[data-route="app"] .shell .potw-notes b { color: var(--p-ink); }
+
+html[data-route="app"] .shell .potw-more summary { cursor: pointer; color: var(--p-muted); }
+html[data-route="app"] .shell .potw-more[open] summary { margin-bottom: .65rem; }
+html[data-route="app"] .shell .potw-more .potw-notes { margin-top: .65rem; }

@@ -39,13 +39,14 @@ export function Issue({ c }: { c: Ctx }) {
   return (
     <div className="issue">
       <section className="issue-intro"><div><p className="kicker">Stage 01 · Create</p><h1>Issue an invoice</h1><p>Describe the invoice, check it, and record it on-chain with its shares in one transaction.</p></div><span className="issue-chain-pill"><i /> Portaldot V3</span></section>
+      {c.evmOnly && <p className="banner" role="status">Issuing is off for Portaldot Wallet. {c.evmOnly}.</p>}
       {needSetup && (
         <section className="card setup-card">
           <h2>Set up the contract</h2>
           <p className="muted">PotKit is one contract: invoice records, shares, settlement pool and market. One click, one transaction, once per deployment. Payments use native {TOKEN}, so there is no token to deploy.</p>
           <ol className="setup-steps">
             <li><span className="box">1</span><span>PotKit</span>
-              <button className="btn sm primary" disabled={Boolean(c.busy)} onClick={() => { if (!c.account) { c.connect(); return; } if (c.gated) { c.switchNetwork(); return; } void c.run("deploy", async () => {
+              <button className="btn sm primary" disabled={Boolean(c.busy) || Boolean(c.evmOnly)} title={c.evmOnly || undefined} onClick={() => { if (!c.account) { c.connect(); return; } if (c.gated) { c.switchNetwork(); return; } void c.run("deploy", async () => {
                 const d = await deployKit(c.ready(), c.saveStep); c.note("Contract deployed", `PotKit ${short(d.kit)}`, d.hash);
               }); }}>{c.busy === "deploy" ? "Confirm in wallet…" : !c.account ? "Connect wallet" : c.gated ? "Switch network" : "Deploy"}</button></li>
           </ol>
@@ -81,8 +82,8 @@ export function Issue({ c }: { c: Ctx }) {
               <p className="muted">{note.trim()}</p>
               {summary}
               <div className="wiz-nav"><button className="btn" onClick={() => setReviewed(false)}>Back</button>
-                <span className={formOk ? "issue-ready-mint" : "field-error"} role="status">{!c.addrs ? "Set up a PotKit deployment first." : formOk ? <><i />Ready to create</> : formError}</span>
-                <button className="btn primary" disabled={Boolean(c.busy) || !formOk || (Boolean(c.account) && !c.addrs)} onClick={() => { if (!c.account) { c.connect(); return; } if (c.gated) { c.switchNetwork(); return; } void c.run("issue", async () => {
+                <span className={formOk && !c.evmOnly ? "issue-ready-mint" : "field-error"} role="status">{c.evmOnly ? c.evmOnly : !c.addrs ? "Set up a PotKit deployment first." : formOk ? <><i />Ready to create</> : formError}</span>
+                <button className="btn primary" disabled={Boolean(c.busy) || Boolean(c.evmOnly) || !formOk || (Boolean(c.account) && !c.addrs)} title={c.evmOnly || undefined} onClick={() => { if (!c.account) { c.connect(); return; } if (c.gated) { c.switchNetwork(); return; } void c.run("issue", async () => {
                   const d = due ? new Date(`${due}T23:59:59`) : undefined;
                   const out = await issueInvoice(c.ready(), c.addrs!.vault, { shares: supply, face, due: d, kind, note });
                   setNewId(out.id); setReviewed(false);
