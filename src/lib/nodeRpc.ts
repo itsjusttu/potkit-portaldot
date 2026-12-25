@@ -17,8 +17,8 @@ const toHex = (b: Uint8Array) => [...b].map((x) => x.toString(16).padStart(2, "0
 const fromHex = (h: string) => Uint8Array.from(h.replace(/^0x/, "").match(/../g) ?? [], (x) => parseInt(x, 16));
 export const nodeHttp = () => NETWORK.nodeWs.replace(/^ws/, "http");
 
-async function storage(key: string): Promise<string | null> {
-  const r = await fetch(nodeHttp(), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "state_getStorage", params: [`0x${key}`] }), signal: AbortSignal.timeout(20_000) });
+async function storage(key: string, at?: string): Promise<string | null> {
+  const r = await fetch(nodeHttp(), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "state_getStorage", params: at ? [`0x${key}`, at] : [`0x${key}`] }), signal: AbortSignal.timeout(20_000) });
   const j = (await r.json()) as { result?: string | null; error?: { message?: string } };
   if (!r.ok || j.error || j.result === undefined) throw new Error(`The Portaldot node did not answer (${j.error?.message ?? `HTTP ${r.status}`}).`);
   return j.result;
@@ -33,7 +33,8 @@ export function decodeAccount(value: string | null): PotAccount {
   const u = (at: number, n: number) => { let v = 0n; for (let i = n - 1; i >= 0; i--) v = (v << 8n) | BigInt(b[at + i]!); return v; };
   return { nonce: Number(u(0, 4)), free: u(16, 16), reserved: u(32, 16), frozen: u(48, 16) };
 }
-export const potAccount = async (accountId: Uint8Array) => decodeAccount(await storage(`${SYSTEM_ACCOUNT}${toHex(blake2b(accountId, { dkLen: 16 }))}${toHex(accountId)}`));
+/** `at` is a block hash: the account as that block left it. Without it, the latest. */
+export const potAccount = async (accountId: Uint8Array, at?: string) => decodeAccount(await storage(`${SYSTEM_ACCOUNT}${toHex(blake2b(accountId, { dkLen: 16 }))}${toHex(accountId)}`, at));
 export const potAccountOf = (ss58: string) => potAccount(decodeSs58(ss58));
 
 /** `total` is what the account holds; `spendable` is what can leave it while keeping the 0.1 POT minimum. */

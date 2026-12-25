@@ -18,7 +18,7 @@ export type Review = {
   account: string;
   contract: string;
 };
-export type SignState = { step: "review" | "wallet" | "chain" | "done" | "failed"; /** absent when it failed before there was anything to review */ review?: Review; hash?: string; block?: number; paidFee?: bigint; error?: string } | null;
+export type SignState = { step: "review" | "wallet" | "chain" | "done" | "failed"; /** absent when it failed before there was anything to review */ review?: Review; hash?: string; block?: number; paidFee?: bigint; /** what the account can spend once the transaction is in its block */ spendableAfter?: bigint; error?: string } | null;
 
 let state: SignState = null;
 let answer: ((ok: boolean) => void) | null = null;
@@ -37,6 +37,8 @@ export function askReview(review: Review): Promise<boolean> {
 }
 export function confirmReview() { if (state?.step === "review" && answer) { set({ ...state, step: "wallet" }); settle(true); } }
 export function signProgress(patch: Partial<NonNullable<SignState>>) { if (state) set({ ...state, ...patch }); }
+/** The balance read after a signature arrives late: it is kept only if its own transaction is still on screen. */
+export function signBalance(hash: string, spendableAfter: bigint) { if (state?.hash === hash) set({ ...state, spendableAfter }); }
 /** Something stopped a signature, maybe before the review: the screen says what, so it is not lost behind another panel. */
 export function signFail(error: string) { settle(false); set({ ...state, step: "failed", error }); }
 /** Closes the screen. Before signing that cancels; after it, the transaction goes on. */

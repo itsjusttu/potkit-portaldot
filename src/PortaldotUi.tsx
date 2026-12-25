@@ -53,7 +53,8 @@ export function PortaldotCard({ account, pot, loading, full, onRefresh }: { acco
   );
 }
 
-function Figures({ r }: { r: Review }) {
+/** `spendable` is left out when no current figure is known: after sending, the one from the review is out of date. */
+function Figures({ r, spendable }: { r: Review; spendable?: bigint }) {
   const total = r.amount + r.deposit + r.fee;
   return (
     <dl className="facts">
@@ -64,7 +65,7 @@ function Figures({ r }: { r: Review }) {
       <div><dt>Network fee, at most</dt><dd><Pot v={r.fee} /></dd></div>
       <div className="you-pay"><dt>Total leaving your wallet, at most</dt><dd><Pot v={total} /></dd></div>
       {r.receive > 0n && <div className="you-get"><dt>You receive</dt><dd><Pot v={r.receive} show={exact} /></dd></div>}
-      <div><dt>Spendable now</dt><dd><Pot v={r.spendable} show={atMost6} /></dd></div>
+      {spendable !== undefined && <div><dt>Spendable now</dt><dd><Pot v={spendable} show={atMost6} /></dd></div>}
       <div><dt>Signing account</dt><dd><Addr a={r.account} /></dd></div>
       <div><dt>PotKit contract</dt><dd><Addr a={r.contract} /></dd></div>
     </dl>
@@ -96,7 +97,7 @@ export function SignDialog() {
       {s && <>
         {(s.step === "done" || s.step === "failed") && <div className="tags"><span className={`tag ${s.step === "done" ? "paid" : "bad"}`}>{s.step === "done" ? "Confirmed" : "Failed"}</span></div>}
         {s.step === "failed" && <p role="alert">{s.error}</p>}
-        {s.review && <Figures r={s.review} />}
+        {s.review && <Figures r={s.review} spendable={s.step === "review" || s.step === "wallet" ? s.review.spendable : s.step === "done" ? s.spendableAfter : undefined} />}
         {s.step === "review" && <>
           <p className="muted">Portaldot Wallet may show only raw data, so check the figures here. PotKit does not verify the invoice behind a payment or purchase, and a payment cannot be taken back.</p>
           <div className="row confirm-acts">

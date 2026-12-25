@@ -9,7 +9,7 @@ import { u8aToHex } from "@polkadot/util";
 import { formatUnits, type Address, type Hex } from "viem";
 import { NETWORK, TOKEN } from "./network";
 import { MINIMUM, NATIVE_TO_ETH, POT_DECIMALS, potAccount, potBalances, type PotAccount } from "./nodeRpc";
-import { askReview, closeSign, signProgress, type Review } from "./signFlow";
+import { askReview, closeSign, signBalance, signProgress, type Review } from "./signFlow";
 import { USE_EVM } from "./portaldotWallet";
 import { decodeSs58 } from "./ss58";
 
@@ -31,7 +31,7 @@ type Quote = { tx: SubmittableExtrinsic<"promise">; planck: bigint; deposit: big
 /** Injected in tests. */
 export type Io = {
   api: () => Promise<ApiPromise>;
-  account: (id: Uint8Array) => Promise<PotAccount>;
+  account: (id: Uint8Array, at?: string) => Promise<PotAccount>;
   review: (r: Review) => Promise<boolean>;
   sameBytes: (api: ApiPromise, tx: SubmittableExtrinsic<"promise">, from: string) => boolean;
 };
@@ -111,7 +111,7 @@ export async function sendWithPortaldot(call: Call, progress: Progress = () => {
   if (!call.signer) throw new Error("Portaldot Wallet is not connected. Reload and connect again.");
   const api = await io.api();
   checkChain(api);
-  const balances = async () => potBalances(await io.account(decodeSs58(call.from)));
+  const balances = async (at?: string) => potBalances(await io.account(decodeSs58(call.from), at));
   const [first, held] = await Promise.all([quote(api, call), balances()]);
   check(first, held.spendable, held.total, call.refused);
   if (!io.sameBytes(api, first.tx, call.from)) throw new Error("Nothing was signed: the wallet would sign different bytes from what Portaldot expects.");
@@ -154,11 +154,14 @@ export async function sendWithPortaldot(call: Call, progress: Progress = () => {
         else if (r.status.isInBlock || r.status.isFinalized) finish(() => resolve(r));
       }).then((u) => { unsub = u as unknown as () => void; if (finished) unsub(); }, (e) => finish(() => reject(e)));
     });
-    block = await api.rpc.chain.getHeader(done.status.isInBlock ? done.status.asInBlock : done.status.asFinalized).then((h) => h.number.toNumber());
+    const included = done.status.isInBlock ? done.status.asInBlock : done.status.asFinalized;
+    block = await api.rpc.chain.getHeader(included).then((h) => h.number.toNumber());
     const paid = done.events.find((e) => e.event.section === "transactionPayment" && e.event.method === "TransactionFeePaid");
     const fee = paid ? BigInt((paid.event.data as unknown as { toString(): string }[])[1]!.toString()) : undefined;
     if (done.dispatchError) throw new Error(`The transaction failed on-chain (${moduleError(api, done.dispatchError)}). Only the network fee was charged.`);
     signProgress({ step: "done", block: block!, paidFee: fee });
+    // the review's balance is from before the transaction: read it again, and show no figure if that fails
+    void balances(included.toString()).then((b) => signBalance(hash, b.spendable), () => {});
     progress({ hash, state: "confirmed", block: block! });
     return { hash, block: block!, fee };
   } catch (e) {

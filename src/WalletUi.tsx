@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Ico } from "./AppUi";
 import { NETWORK } from "./lib/network";
 import { listWallets, onWalletsChanged, rememberedId, startDiscovery, type WalletOption } from "./lib/wallets";
-import { PORTALDOT_ID } from "./lib/portaldotWallet";
+import { onPhone, PORTALDOT_ID } from "./lib/portaldotWallet";
 
 export function WalletIcon({ w, size = 28 }: { w: Pick<WalletOption, "icon" | "badge" | "name">; size?: number }) {
   if (w.icon) return <img className="w-ico" src={w.icon} alt="" width={size} height={size} />;
@@ -49,11 +49,13 @@ export function WalletModal({ open, wallets, busyId, onPick, onClose, onEvm }: {
   }, [open, onClose]);
   if (!open) return null;
   const last = rememberedId();
-  // detected wallets first, the one used last at the top; wallets that are not installed fold into "Other wallets"
+  // detected wallets first, the one used last at the top; wallets that are not installed fold into "Other wallets", except
+  // Portaldot Wallet, which is always in view so people learn it is supported
   // onEvm: EVM wallets are connected by Privy's own modal, so only Portaldot Wallet is listed here next to that choice
   const mine = onEvm ? wallets.filter((w) => w.id === PORTALDOT_ID) : wallets;
   const found = mine.filter((w) => w.provider).sort((x, y) => Number(y.id === last) - Number(x.id === last));
-  const rest = mine.filter((w) => !w.provider);
+  const absent = mine.find((w) => w.id === PORTALDOT_ID && !w.provider);
+  const rest = mine.filter((w) => !w.provider && w.id !== PORTALDOT_ID);
   return (
     <div className="wm-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="wm wm2" role="dialog" aria-modal="true" aria-labelledby="wm-t" ref={box}>
@@ -64,7 +66,7 @@ export function WalletModal({ open, wallets, busyId, onPick, onClose, onEvm }: {
           <p>Choose the wallet you use on Portaldot V3.</p>
         </div>
         {found.length === 0 && !onEvm && <p className="wm2-note">No wallet is available in this tab. Install one below, enable it for this site, then reload.</p>}
-        {(found.length > 0 || onEvm) && <ul className="wm2-list">
+        {(found.length > 0 || onEvm || absent) && <ul className="wm2-list">
           {onEvm && <li><button className="wm2-row" disabled={Boolean(busyId)} onClick={onEvm}><span className="wm2-ico gen"><Ico n="wallet" /></span><span className="wm2-name">MetaMask, OKX and other EVM wallets</span></button></li>}
           {found.map((w) => (
             <li key={w.id}><button className={`wm2-row ${busyId === w.id ? "busy" : ""}`} disabled={Boolean(busyId)} onClick={() => onPick(w)}>
@@ -74,6 +76,12 @@ export function WalletModal({ open, wallets, busyId, onPick, onClose, onEvm }: {
                 : w.id === last ? <span className="wm2-pill">Last used</span> : null}
             </button></li>
           ))}
+          {absent && <li>{onPhone()
+            ? <div className="wm2-row note"><span className="wm2-ico"><WalletIcon w={absent} size={30} /></span><span className="wm2-name">{absent.name}<small>Works on desktop Chrome. Phones cannot install the extension.</small></span></div>
+            : <a className="wm2-row off" href={absent.install} target="_blank" rel="noreferrer">
+              <span className="wm2-ico"><WalletIcon w={absent} size={30} /></span><span className="wm2-name">{absent.name}<small>Chrome extension. Refresh this page after installing.</small></span>
+              <span className="wm2-pill ghost">Install <Ico n="ext" size={12} /></span><span className="sr-only"> (opens the Chrome Web Store in a new tab)</span>
+            </a>}</li>}
         </ul>}
         {rest.length > 0 && <details className="wm2-more" open={found.length === 0}>
           <summary><span className="wm2-ico gen"><Ico n="wallet" /></span><span className="wm2-name">Other wallets</span><span className="wm2-chev" aria-hidden /></summary>

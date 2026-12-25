@@ -246,6 +246,8 @@ html[data-route="app"] .wm2-ico .w-ico { width: 26px; height: 26px; border-radiu
 html[data-route="app"] .wm2-ico .dot { position: absolute; top: -2px; right: -2px; width: 9px; height: 9px; border-radius: 50%; background: #2F9E6A; box-shadow: 0 0 0 2px var(--w-row); }
 html[data-route="app"] .wm2-ico.gen svg { width: 18px; height: 18px; color: var(--w-ink); }
 html[data-route="app"] .wm2-name { flex: 1; text-align: left; }
+html[data-route="app"] .wm2-name small { display: block; margin-top: 2px; font: 400 .76rem/1.4 var(--bk-sans); color: var(--w-muted); }
+html[data-route="app"] div.wm2-row.note, html[data-route="app"] div.wm2-row.note:hover { cursor: default; background: var(--w-row); border-color: var(--w-line); }
 html[data-route="app"] .wm2-pill { display: inline-flex; align-items: center; gap: .3rem; padding: .3rem .6rem; border-radius: 8px; background: var(--w-pill); color: var(--w-ink); font: 500 .76rem/1 var(--bk-sans); white-space: nowrap; }
 html[data-route="app"] .wm2-pill.ghost { background: transparent; border: 1px solid var(--w-line); color: var(--w-muted); }
 html[data-route="app"] .wm2-busy { display: inline-flex; align-items: center; gap: .45rem; font-size: .8rem; color: var(--w-muted); white-space: nowrap; }

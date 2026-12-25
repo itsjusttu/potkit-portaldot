@@ -12,6 +12,10 @@ export const USE_EVM = "Use MetaMask or OKX for this";
 const KEYS = ["portaldot extension", "portaldot-extension"]; // its names in window.injectedWeb3
 const PICK = "potkit.portaldot.account";
 
+/** A phone or tablet, where a Chrome extension cannot be installed. A narrow desktop window is not one. */
+export const onPhone = () => typeof navigator !== "undefined" && (/Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent)
+  || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)); // iPadOS calls itself a Mac
+
 type InjectedAccount = { address: string; name?: string; type?: string };
 type Injected = { accounts: { get: () => Promise<InjectedAccount[]>; subscribe?: (f: (a: InjectedAccount[]) => void) => () => void }; signer: unknown };
 type Extension = { enable: (origin: string) => Promise<Injected> };

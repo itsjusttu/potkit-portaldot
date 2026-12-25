@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Address } from "viem";
 import { rememberedId, select, selected, type WalletOption } from "../lib/wallets";
-import { PORTALDOT_ID, portaldotExtension } from "../lib/portaldotWallet";
+import { PORTALDOT_ID } from "../lib/portaldotWallet";
 import { anyWallet, connect, disconnectWallet, ethereum, explain, inFrame, portaldot, short, silentAccount, walletChainId } from "../lib/chain";
 import { toast } from "../AppUi";
 import { useWallets } from "../WalletUi";
@@ -82,9 +82,9 @@ export function useWalletStatus() {
     return noWallet ? "no-wallet" : "disconnected";
   }, [picking, account, chainOk, noWallet, privyWaiting]);
 
-  // with Privy, its own modal connects EVM wallets; Portaldot Wallet is not one of them, so when it is installed the app asks first
+  // with Privy, its own modal connects EVM wallets; Portaldot Wallet is not one of them, so the app's window always comes first
   const [noPrivy, setNoPrivy] = useState(false); // Privy could not open: list every wallet ourselves
-  const open = useCallback(() => { if (embedded) return; if (privyMode && !portaldotExtension()) { setPrivyMuted(false); if (openPrivy()) return; } setPicker(true); }, [embedded, privyMode]);
+  const open = useCallback(() => { if (!embedded) setPicker(true); }, [embedded]);
   const openEvm = useCallback(() => { setPrivyMuted(false); if (openPrivy()) setPicker(false); else setNoPrivy(true); }, []);
   const close = useCallback(() => setPicker(false), []);
 

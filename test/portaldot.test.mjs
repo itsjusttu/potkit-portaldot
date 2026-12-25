@@ -212,3 +212,21 @@ test("a claim shows the returned deposit and the payout, and needs only the fee"
   assert.deepEqual([r.amount, r.deposit, r.refund, r.receive], [0n, 0n, SLOT, POT]);
   assert.equal(n.seen.tx.at(-1)[3], 0n);
 });
+
+test("after a signature the panel's balance is the new one, or none if it cannot be read", async () => {
+  const off = F.subscribeSign(() => { if (F.signState()?.step === "review") F.confirmReview(); });
+  const held = (free) => ({ nonce: 0, free, reserved: 0n, frozen: 0n }), minimum = 10n ** 13n;
+  for (const readable of [true, false]) {
+    const n = node(), at = [];
+    const account = async (_id, block) => { at.push(block); if (block && !readable) throw new Error("no answer"); return held(block ? 3n * POT : 10n * POT); };
+    await send(n, call(), n.io(10n * POT, { account, review: F.askReview }));
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(at, [undefined, undefined, "0xb"]); // before the review, after it, and in the block that included it
+    const s = F.signState();
+    assert.deepEqual([s.step, s.review.spendable, s.spendableAfter], ["done", 10n * POT - minimum, readable ? 3n * POT - minimum : undefined]);
+    F.signBalance("0xanother", 1n); // a late answer for an earlier transaction changes nothing
+    assert.equal(F.signState().spendableAfter, s.spendableAfter);
+    F.closeSign();
+  }
+  off();
+});
